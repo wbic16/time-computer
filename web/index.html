@@ -47,6 +47,23 @@
   }
   button:hover, .filebtn:hover { background: #33200c; border-color: #ff9a1f; }
   input[type="file"] { display: none; }
+  .kbd {
+    display: none; margin-top: 12px; position: sticky; bottom: 0; z-index: 5;
+    background: #17100a; padding: 8px 0 4px;
+  }
+  .kbd.show { display: block; }
+  @media (pointer: coarse) {
+    .kbd { display: block; }
+    .kbd.hide { display: none; }
+  }
+  .kbd-row { display: flex; gap: 6px; justify-content: center; margin-top: 6px; }
+  .kbd-key {
+    flex: 1 1 0; min-width: 0; padding: 12px 0; font-size: 15px; text-align: center;
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .kbd-key.wide { flex: 2.4 1 0; }
+  .kbd-key.med { flex: 1.6 1 0; }
   .status { font-size: 12px; color: #a68d64; min-height: 1.2em; margin-top: 10px; word-break: break-all; }
   .status b { color: #e8d9c4; font-weight: 600; }
   footer {
@@ -70,7 +87,9 @@
     <label class="filebtn" for="romfile">IMPORT ROM (FOCUSED MACHINE)</label>
     <input type="file" id="romfile">
     <button id="restore" type="button">RESTORE PHEXT, INC. ROM</button>
+    <button id="kbdtoggle" type="button">KEYBOARD</button>
   </div>
+  <div class="kbd" id="kbd" aria-label="On-screen keyboard"></div>
   <div class="status" id="status">Booting&hellip;</div>
 </div>
 

@@ -37,6 +37,7 @@ function buildPanes() {
       glow: new Float32Array(FB_LEN),
     };
     canvas.addEventListener('click', () => setFocus(i));
+    canvas.addEventListener('touchend', (e) => { e.preventDefault(); setFocus(i); }, { passive: false });
     panes.push(p);
   }
 }
@@ -85,6 +86,14 @@ function frame(ts) {
   requestAnimationFrame(frame);
 }
 
+// The one input path into the focused machine. The physical
+// keyboard handler and every on-screen key call this, so KVM
+// focus behavior is identical however a byte arrives.
+function sendByte(byte) {
+  if (!ex) return;
+  ex.ultima_key(byte);
+}
+
 function installKeyboard() {
   document.addEventListener('keydown', (e) => {
     if (!ex) return;
@@ -98,8 +107,49 @@ function installKeyboard() {
     }
     if (byte !== null) {
       e.preventDefault();
-      ex.ultima_key(byte);
+      sendByte(byte);
     }
+  });
+}
+
+// On-screen keyboard for touch data entry (Will, EE 1863):
+// the full set the Phext, Inc. ROM monitor needs. Buttons
+// fire on pointerdown with preventDefault — no tap delay,
+// no focus theft, no synthesized-click double-fire.
+const KBD_ROWS = [
+  '1234567890',
+  'QWERTYUIOP',
+  'ASDFGHJKL',
+  'ZXCVBNM',
+];
+function buildKeyboard() {
+  const kbd = document.getElementById('kbd');
+  const mkKey = (label, byte, cls) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'kbd-key' + (cls ? ' ' + cls : '');
+    b.textContent = label;
+    b.dataset.byte = String(byte);
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); sendByte(byte); });
+    return b;
+  };
+  for (const row of KBD_ROWS) {
+    const r = document.createElement('div');
+    r.className = 'kbd-row';
+    for (const ch of row) r.appendChild(mkKey(ch, ch.charCodeAt(0)));
+    if (row === 'ZXCVBNM') r.appendChild(mkKey('⌫', 127, 'med'));
+    kbd.appendChild(r);
+  }
+  const last = document.createElement('div');
+  last.className = 'kbd-row';
+  for (const ch of ':./;') last.appendChild(mkKey(ch, ch.charCodeAt(0)));
+  last.appendChild(mkKey('SPACE', 32, 'wide'));
+  last.appendChild(mkKey('ENTER ⏎', 13, 'med'));
+  kbd.appendChild(last);
+  document.getElementById('kbdtoggle').addEventListener('click', () => {
+    const shown = getComputedStyle(kbd).display !== 'none';
+    kbd.classList.toggle('show', !shown);
+    kbd.classList.toggle('hide', shown);
   });
 }
 
@@ -149,6 +199,7 @@ async function boot() {
     memory = ex.memory;
     ex.ultima_boot();
     ex.ultima_set_focus(0);
+    buildKeyboard();
     installKeyboard();
     installControls();
     setStatus('Booted: four machines running the <b>Phext, Inc. ROM</b>. ' +
