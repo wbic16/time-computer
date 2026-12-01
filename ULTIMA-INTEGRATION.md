@@ -174,3 +174,26 @@ spike in step 2 is sized to expose it early.
 - Size on disk: 112 MB · Crates: 22 (24 Cargo.toml files)
 - Hub git identity for these commits: Theia <theia@mirrorborn.us>
   (the hub's pre-existing config; not changed by this intake)
+
+## Ratification (EE 1856 · 2026-12-01)
+
+Will ratified the language reading, verbatim: **"Yes — implement
+Ultima in the Zed language."** Ultima's software layer is written
+in Zed — the reactive dataflow language this fork carries — not
+hosted in the Zed editor. Step 1 of this audit (ratify the
+integration shape) is **closed**.
+
+Companion rulings, same night:
+
+- **wbic16/zed's branch of record is `exo`** ("switching
+  wbic16/zed to exo"). Note: flipping GitHub's *default branch*
+  setting to exo was attempted via the API and refused (HTTP 403,
+  "Resource not accessible by personal access token" — the token
+  lacks Administration on the repo), so the GitHub-side default
+  still shows `main` until Will flips it in repo settings. The
+  branch of record by our discipline is exo regardless.
+- **Fork posture: track upstream, but likely fork.** Upstream
+  (the zedlanguage tree) is followed; divergence is expected,
+  and every divergence is ledgered in PATCHES.md on exo at the
+  time it is made. Spike work is proposal, not divergence:
+  nothing enters wbic16/zed without Will's word.
