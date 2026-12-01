@@ -1,0 +1,9 @@
+[package]
+name = "phext-grammar-runner"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+zed-syntax = { path = "__ZED_DIR__/crates/zed-syntax" }
+
+[workspace]

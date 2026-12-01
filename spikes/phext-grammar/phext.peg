@@ -1,0 +1,15 @@
+Phext         = Chunk* !ANY                                                          L1
+Chunk         = Scroll | BreakRun                                                    L1
+Scroll        = BinaryScroll | TextScroll                                            L1
+BreakRun      = Break+                                                               L1
+Break         = [\u{01}\u{17}-\u{1A}\u{1C}-\u{1F}]                                   L1
+TextScroll    = TextChar+                                                            L1
+TextChar      = !Break ANY                                                           L1
+BinaryScroll  = 'phext-binary:1:base64' '\n' Base64Body                              L1
+Base64Body    = Base64Char* ('==' | '=')?                                            L1
+Base64Char    = [A-Za-z0-9+/]                                                        L1
+Coordinates   = Coordinate ('\n' Coordinate)* '\n'? !ANY                             L1
+Coordinate    = Triple MacroSep Triple MacroSep Triple                             L1
+MacroSep      = '/' | ';'                                                            L1
+Triple        = Number '.' Number '.' Number                                         L1
+Number        = [0-9]+                                                               L1
