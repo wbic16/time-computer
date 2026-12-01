@@ -29,7 +29,7 @@ function litPixels(i) {
 
 // 5 machine-seconds: boot clears the framebuffer (~0.6M
 // cycles) and draws the banner well inside this.
-for (let f = 0; f < 300; f++) ex.ultima_run_frame();
+for (let f = 0; f < 900; f++) ex.ultima_run_frame();
 const counts = [0, 1, 2, 3].map(litPixels);
 console.log('lit pixels per machine after boot:', counts.join(', '));
 if (counts.some(c => c < 400)) {
@@ -40,6 +40,32 @@ if (counts.some(c => c > 10000)) {
   console.error('FAIL: screen not cleared — too many lit pixels (clear broken?)');
   process.exit(1);
 }
+
+// Text-level boot check (EE 1868): pixel counts cannot read.
+// The boot prompt line must be exactly empty — the phantom
+// 'J' (0xEA sled fill at the keyboard register) sat there
+// undetected by the pixel band.
+function shadowText(i) {
+  const ptr = ex.ultima_shadow_ptr(i);
+  const bytes = new Uint8Array(mem.buffer, ptr, ex.ultima_shadow_len());
+  let out = '';
+  for (let r = 0; r < 24; r++) {
+    out += String.fromCharCode(...bytes.slice(r * 40, r * 40 + 40)).replace(/\0/g, ' ') + '\n';
+  }
+  return out;
+}
+for (let i = 0; i < 4; i++) {
+  const t = shadowText(i);
+  if (!t.includes('READY.')) {
+    console.error('FAIL: machine ' + i + ' never reached READY');
+    process.exit(1);
+  }
+  if (t.split('\n')[6].trimEnd() !== '>') {
+    console.error('FAIL: machine ' + i + ' boot line is not empty: ' + JSON.stringify(t.split('\n')[6]));
+    process.exit(1);
+  }
+}
+console.log('boot lines empty on all 4 machines (text shadow read)');
 
 // Type HELP<CR> into machine 0; the help text must redraw it.
 ex.ultima_set_focus(0);
@@ -54,6 +80,23 @@ if (after <= counts[0]) {
   console.error('FAIL: HELP did not change machine 0\'s screen');
   process.exit(1);
 }
+
+// HELP must have run as HELP (EE 1868: it used to run as
+// "JHELP" and answer "?", which the pixel delta passed).
+const t0 = shadowText(0);
+if (!t0.includes('HELP - THIS TEXT')) {
+  console.error('FAIL: HELP did not answer with its text:\n' + t0);
+  process.exit(1);
+}
+if (t0.includes('JHELP')) {
+  console.error('FAIL: command line still polluted (JHELP)');
+  process.exit(1);
+}
+if (shadowText(1).split('\n')[6].trimEnd() !== '>') {
+  console.error('FAIL: machine 1 line moved while machine 0 typed');
+  process.exit(1);
+}
+console.log('HELP answered as HELP (text shadow read); machine 1 untouched');
 
 // Import path: a 256-byte hand-made ROM. Top-aligned it loads
 // at $FF00; it lights the first two framebuffer pixels and
