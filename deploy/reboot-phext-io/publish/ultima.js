@@ -38,6 +38,29 @@ function buildPanes() {
     };
     canvas.addEventListener('click', () => setFocus(i));
     canvas.addEventListener('touchend', (e) => { e.preventDefault(); setFocus(i); }, { passive: false });
+    // The physical drive render: a Disk II floppy slot
+    // and a hot-plug SSD caddy, both drop targets.
+    const drive = document.createElement('div');
+    drive.className = 'drive';
+    const mkSlot = (via, inner, label) => {
+      const slot = document.createElement('div');
+      slot.className = 'slot';
+      slot.dataset.via = via;
+      const fill = document.createElement('span');
+      fill.className = inner;
+      const led = document.createElement('span');
+      led.className = 'led' + (via === 'ssd' ? ' g' : '');
+      const lab = document.createElement('span');
+      lab.className = 'drive-label';
+      lab.textContent = label;
+      slot.appendChild(fill); slot.appendChild(led); slot.appendChild(lab);
+      return slot;
+    };
+    const floppySlot = mkSlot('floppy', 'mouth', 'DISK II');
+    const ssdSlot = mkSlot('ssd', 'grip', 'SSD · HOT-PLUG');
+    drive.appendChild(floppySlot); drive.appendChild(ssdSlot);
+    wrap.appendChild(drive);
+    p.slots = [floppySlot, ssdSlot];
     panes.push(p);
   }
 }
@@ -74,7 +97,7 @@ function renderPane(i) {
 let cycleTimer = 0;
 function frame(ts) {
   ex.ultima_run_frame();
-  for (let i = 0; i < 4; i++) renderPane(i);
+  for (let i = 0; i < panes.length; i++) renderPane(i);
   if (ts - cycleTimer > 500) {
     cycleTimer = ts;
     const counts = panes.map((_, i) => Number(ex.ultima_cycles(i))).join(' · ');
@@ -189,7 +212,50 @@ function installControls() {
 }
 
 function installDiskControls() {
-  const bootDiskBytes = async (bytes, name) => {
+  const MEDIA = {
+    demo: { file: 'demo-disk.img', name: 'demo-disk.img (Phext, Inc.)', via: 'floppy' },
+    test: { file: 'test-dos.dsk', name: 'test-dos.dsk (Phext, Inc. test image, real format)', via: 'floppy' },
+    ssddemo: { file: 'demo-ssd.img', name: 'demo-ssd.img (Phext, Inc.)', via: 'ssd' },
+  };
+  const flashDrive = (idx, via) => {
+    const p = panes[idx];
+    if (!p || !p.slots) return;
+    const slot = p.slots.find(sl => sl.dataset.via === via) || p.slots[0];
+    slot.classList.add('active');
+    setTimeout(() => slot.classList.remove('active'), 1400);
+  };
+  const bootDiskBytes = async (bytes, name, target = focus, via = 'floppy') => {
+    if (via === 'ssd') {
+      // The hot-plug SSD path: Bux-standard images
+      // only — a real Disk II image belongs in the
+      // floppy slot, where the slot-6 emulation lives.
+      if (bytes.length === 143360) {
+        setStatus('<span class="err">' + name + ' is a real Disk II image — drop it on the floppy slot, not the SSD caddy.</span>');
+        return;
+      }
+      if (bytes.length === 0 || bytes.length > 10485760) {
+        setStatus('<span class="err">SSD insert rejected: ' + name + ' is ' + bytes.length +
+          ' bytes (the SSD holds 1..10485760).</span>');
+        return;
+      }
+      const hex = await sha256Hex(bytes.buffer);
+      const ptr = ex.ultima_disk_stage_ptr(bytes.length);
+      new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
+      if (ex.ultima_ssd_commit(target) !== 0) {
+        setStatus('<span class="err">SSD insert failed on machine <b>' + target + '</b>.</span>');
+        return;
+      }
+      flashDrive(target, 'ssd');
+      if (ex.ultima_ssd_boot(target) !== 0) {
+        setStatus('<span class="err">Machine <b>' + target + '</b>: <b>' + name +
+          '</b> is in the SSD but blank — nothing to boot.</span>');
+        return;
+      }
+      setFocus(target);
+      setStatus('Hot-plugged the SSD on machine <b>' + target + '</b> and booted it: <b>' + name + '</b> · ' +
+        bytes.length + ' bytes · sha256 <b>' + hex + '</b> · sector 0 at $0800, follow-ups through the SSD registers at 614,400 B/s.');
+      return;
+    }
     if (bytes.length === 143360) {
       // A real Disk II image: the machine enters the
       // Apple-compat profile and boots through the
@@ -197,12 +263,14 @@ function installDiskControls() {
       const hex = await sha256Hex(bytes.buffer);
       const ptr = ex.ultima_disk_stage_ptr(bytes.length);
       new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
-      if (ex.ultima_boot_real(focus) !== 0) {
-        setStatus('<span class="err">Real Disk II boot failed on machine <b>' + focus + '</b>.</span>');
+      if (ex.ultima_boot_real(target) !== 0) {
+        setStatus('<span class="err">Real Disk II boot failed on machine <b>' + target + '</b>.</span>');
         return;
       }
-      setStatus('Booted machine <b>' + focus + '</b> from a real Disk II image: <b>' + name + '</b> \u00B7 ' +
-        '143,360 bytes \u00B7 sha256 <b>' + hex + '</b> \u00B7 Apple-compat profile \u2014 sector 0 read through the emulated Disk II.');
+      flashDrive(target, 'floppy');
+      setFocus(target);
+      setStatus('Booted machine <b>' + target + '</b> from a real Disk II image: <b>' + name + '</b> · ' +
+        '143,360 bytes · sha256 <b>' + hex + '</b> · Apple-compat profile — sector 0 read through the emulated Disk II.');
       return;
     }
     if (bytes.length === 0 || bytes.length > 1228800) {
@@ -213,16 +281,18 @@ function installDiskControls() {
     const hex = await sha256Hex(bytes.buffer);
     const ptr = ex.ultima_disk_stage_ptr(bytes.length);
     new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
-    if (ex.ultima_disk_commit(focus) !== 0) {
-      setStatus('<span class="err">Disk insert failed on machine <b>' + focus + '</b>.</span>');
+    if (ex.ultima_disk_commit(target) !== 0) {
+      setStatus('<span class="err">Disk insert failed on machine <b>' + target + '</b>.</span>');
       return;
     }
-    if (ex.ultima_boot_disk(focus) !== 0) {
-      setStatus('<span class="err">Machine <b>' + focus + '</b>: <b>' + name +
+    flashDrive(target, 'floppy');
+    if (ex.ultima_boot_disk(target) !== 0) {
+      setStatus('<span class="err">Machine <b>' + target + '</b>: <b>' + name +
         '</b> is inserted but blank — nothing to boot.</span>');
       return;
     }
-    setStatus('Booted machine <b>' + focus + '</b> from disk: <b>' + name + '</b> · ' +
+    setFocus(target);
+    setStatus('Booted machine <b>' + target + '</b> from disk: <b>' + name + '</b> · ' +
       bytes.length + ' bytes · sha256 <b>' + hex + '</b> · sector 0 running at $0800.');
   };
   document.getElementById('diskfile').addEventListener('change', async (e) => {
@@ -231,22 +301,60 @@ function installDiskControls() {
     if (!file) return;
     bootDiskBytes(new Uint8Array(await file.arrayBuffer()), file.name);
   });
-  document.getElementById('testdsk').addEventListener('click', async () => {
-    try {
-      const resp = await fetch('test-dos.dsk');
-      if (!resp.ok) throw new Error('fetch test-dos.dsk: HTTP ' + resp.status);
-      bootDiskBytes(new Uint8Array(await resp.arrayBuffer()), 'test-dos.dsk (Phext, Inc. test image, real format)');
-    } catch (err) {
-      setStatus('<span class="err">Test .dsk failed: ' + err.message + '</span>');
-    }
-  });
-  document.getElementById('demodisk').addEventListener('click', async () => {
-    try {
-      const resp = await fetch('demo-disk.img');
-      if (!resp.ok) throw new Error('fetch demo-disk.img: HTTP ' + resp.status);
-      bootDiskBytes(new Uint8Array(await resp.arrayBuffer()), 'demo-disk.img (Phext, Inc.)');
-    } catch (err) {
-      setStatus('<span class="err">Demo disk failed: ' + err.message + '</span>');
+  const fetchMedia = async (kind) => {
+    const m = MEDIA[kind];
+    const resp = await fetch(m.file);
+    if (!resp.ok) throw new Error('fetch ' + m.file + ': HTTP ' + resp.status);
+    return { bytes: new Uint8Array(await resp.arrayBuffer()), name: m.name, via: m.via };
+  };
+  // Library disks: click boots the focused machine;
+  // drag carries the medium to any machine's drive.
+  const wireDisk = (id, kind) => {
+    const el = document.getElementById(id);
+    el.addEventListener('click', async () => {
+      try {
+        const m = await fetchMedia(kind);
+        bootDiskBytes(m.bytes, m.name, focus, m.via);
+      } catch (err) {
+        setStatus('<span class="err">Library disk failed: ' + err.message + '</span>');
+      }
+    });
+    el.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('text/ultima-media', kind);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
+  };
+  wireDisk('demodisk', 'demo');
+  wireDisk('testdsk', 'test');
+  wireDisk('ssddemo', 'ssddemo');
+  // Drive drop targets: a library medium boots through
+  // its own device path on the target machine; a file
+  // from the OS takes the path of the slot it lands on.
+  panes.forEach((p, idx) => {
+    if (!p.slots) return;
+    for (const slot of p.slots) {
+      const via = slot.dataset.via;
+      slot.addEventListener('dragover', (e) => { e.preventDefault(); slot.classList.add('dragover'); });
+      slot.addEventListener('dragleave', () => slot.classList.remove('dragover'));
+      slot.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        slot.classList.remove('dragover');
+        const kind = e.dataTransfer.getData('text/ultima-media');
+        if (kind && MEDIA[kind]) {
+          try {
+            const m = await fetchMedia(kind);
+            bootDiskBytes(m.bytes, m.name, idx, m.via);
+          } catch (err) {
+            setStatus('<span class="err">Library disk failed: ' + err.message + '</span>');
+          }
+          return;
+        }
+        const files = e.dataTransfer.files;
+        if (files && files.length > 0) {
+          const f = files[0];
+          bootDiskBytes(new Uint8Array(await f.arrayBuffer()), f.name, idx, via);
+        }
+      });
     }
   });
 }
@@ -267,7 +375,7 @@ async function boot() {
     installControls();
     installDiskControls();
     setStatus('Booted: eight machines running the <b>Phext, Inc. ROM</b>. ' +
-      'Click a pane and type &mdash; try <b>HELP</b>.');
+      'Drag a disk from the library onto a drive, or click a pane and type &mdash; try <b>HELP</b>.');
     requestAnimationFrame(frame);
   } catch (err) {
     setStatus('<span class="err">Boot failed: ' + err.message + '</span>');
