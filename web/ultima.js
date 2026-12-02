@@ -190,6 +190,21 @@ function installControls() {
 
 function installDiskControls() {
   const bootDiskBytes = async (bytes, name) => {
+    if (bytes.length === 143360) {
+      // A real Disk II image: the machine enters the
+      // Apple-compat profile and boots through the
+      // emulated slot-6 controller.
+      const hex = await sha256Hex(bytes.buffer);
+      const ptr = ex.ultima_disk_stage_ptr(bytes.length);
+      new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
+      if (ex.ultima_boot_real(focus) !== 0) {
+        setStatus('<span class="err">Real Disk II boot failed on machine <b>' + focus + '</b>.</span>');
+        return;
+      }
+      setStatus('Booted machine <b>' + focus + '</b> from a real Disk II image: <b>' + name + '</b> \u00B7 ' +
+        '143,360 bytes \u00B7 sha256 <b>' + hex + '</b> \u00B7 Apple-compat profile \u2014 sector 0 read through the emulated Disk II.');
+      return;
+    }
     if (bytes.length === 0 || bytes.length > 1228800) {
       setStatus('<span class="err">Disk import rejected: ' + name + ' is ' + bytes.length +
         ' bytes (the floppy container holds 1..1228800).</span>');
@@ -215,6 +230,15 @@ function installDiskControls() {
     e.target.value = '';
     if (!file) return;
     bootDiskBytes(new Uint8Array(await file.arrayBuffer()), file.name);
+  });
+  document.getElementById('testdsk').addEventListener('click', async () => {
+    try {
+      const resp = await fetch('test-dos.dsk');
+      if (!resp.ok) throw new Error('fetch test-dos.dsk: HTTP ' + resp.status);
+      bootDiskBytes(new Uint8Array(await resp.arrayBuffer()), 'test-dos.dsk (Phext, Inc. test image, real format)');
+    } catch (err) {
+      setStatus('<span class="err">Test .dsk failed: ' + err.message + '</span>');
+    }
   });
   document.getElementById('demodisk').addEventListener('click', async () => {
     try {

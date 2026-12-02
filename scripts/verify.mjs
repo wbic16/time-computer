@@ -158,4 +158,49 @@ if (litPixels(3) < 1000) {
 }
 console.log('boot disk: sector 0 ran, sector 1 read via the floppy registers (text shadow read)');
 
-console.log('PASS: boot banner on 8 machines, HELP answered, ROM import ran on machine 1 only, boot disk ran on machine 3');
+// Real Disk II path: stage the synthetic-but-real-format
+// test image into machine 4 and boot it through
+// ultima_boot_real. The guest banners the Apple text page
+// ($0400 in RAM, read via the shadow pointer arithmetic:
+// shadow = RAM + $D400), then reads sector 1 through the
+// card firmware's READSECT entry. The rendered frame must
+// carry the text (the compat profile renders host-side).
+const tdsk = readFileSync('dist/test-dos.dsk');
+if (tdsk.length !== 143360) {
+  console.error('FAIL: test-dos.dsk is ' + tdsk.length + ' bytes, not 143360');
+  process.exit(1);
+}
+const tsp = ex.ultima_disk_stage_ptr(tdsk.length);
+new Uint8Array(mem.buffer, tsp, tdsk.length).set(tdsk);
+if (ex.ultima_boot_real(4) !== 0) {
+  console.error('FAIL: real Disk II image refused on machine 4');
+  process.exit(1);
+}
+for (let f = 0; f < 300; f++) ex.ultima_run_frame();
+const ramBase = ex.ultima_shadow_ptr(4) - 0xD400;
+const ram4 = new Uint8Array(mem.buffer, ramBase, 65536);
+function appleRow(row) {
+  const base = 0x0400 + (row & 7) * 128 + (row >> 3) * 40;
+  let out = '';
+  for (let i = 0; i < 40; i++) out += String.fromCharCode(ram4[base + i] & 0x7F);
+  return out.trimEnd();
+}
+const arow0 = appleRow(0);
+const arow2 = appleRow(2);
+console.log('machine 4 text row 0:', JSON.stringify(arow0));
+console.log('machine 4 text row 2:', JSON.stringify(arow2));
+if (!arow0.startsWith('BUX DISK II BOOT OK')) {
+  console.error('FAIL: Disk II boot banner missing on the text page');
+  process.exit(1);
+}
+if (!arow2.startsWith('SECTOR ONE VIA RWTS!')) {
+  console.error('FAIL: sector 1 did not arrive via READSECT');
+  process.exit(1);
+}
+if (litPixels(4) < 500) {
+  console.error('FAIL: compat text page not rendered, lit =', litPixels(4));
+  process.exit(1);
+}
+console.log('real disk: 143,360-byte image booted through the Disk II path, sector 1 read via READSECT (text page read)');
+
+console.log('PASS: boot banner on 8 machines, HELP answered, ROM import ran on machine 1 only, boot disk ran on machine 3, real .dsk booted on machine 4');
