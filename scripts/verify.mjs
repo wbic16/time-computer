@@ -54,7 +54,7 @@ function shadowText(i) {
   }
   return out;
 }
-for (let i = 0; i < 4; i++) {
+for (let i = 0; i < 8; i++) {
   const t = shadowText(i);
   if (!t.includes('READY.')) {
     console.error('FAIL: machine ' + i + ' never reached READY');
@@ -65,7 +65,7 @@ for (let i = 0; i < 4; i++) {
     process.exit(1);
   }
 }
-console.log('boot lines empty on all 4 machines (text shadow read)');
+console.log('boot lines empty on all 8 machines (text shadow read)');
 
 // Type HELP<CR> into machine 0; the help text must redraw it.
 ex.ultima_set_focus(0);
@@ -121,4 +121,41 @@ if (litPixels(0) < 400) {
   process.exit(1);
 }
 
-console.log('PASS: boot banner on 4 machines, HELP answered, ROM import ran on machine 1 only');
+// Boot Disk path: stage the shipped demo disk into
+// machine 3, boot it, and read the text shadow — sector
+// 0's banner on row 0, and sector 1's line on row 1,
+// which only arrives if the boot sector's read through
+// the floppy registers ($DFE0-$DFE3, buffer $D900)
+// really crossed.
+const disk = readFileSync('dist/demo-disk.img');
+const dsp = ex.ultima_disk_stage_ptr(disk.length);
+new Uint8Array(mem.buffer, dsp, disk.length).set(disk);
+if (ex.ultima_disk_commit(3) !== 0) {
+  console.error('FAIL: demo disk rejected on insert');
+  process.exit(1);
+}
+if (ex.ultima_boot_disk(3) !== 0) {
+  console.error('FAIL: demo disk refused to boot');
+  process.exit(1);
+}
+for (let f = 0; f < 120; f++) ex.ultima_run_frame();
+const t3 = shadowText(3);
+const row0 = t3.split('\n')[0].trimEnd();
+const row1 = t3.split('\n')[1].trimEnd();
+console.log('machine 3 shadow row 0:', JSON.stringify(row0));
+console.log('machine 3 shadow row 1:', JSON.stringify(row1));
+if (row0 !== 'BUX DISK BOOT - SECTOR 0 RUNNING') {
+  console.error('FAIL: boot sector banner missing:\n' + t3);
+  process.exit(1);
+}
+if (row1 !== 'SECTOR 1 READ VIA FLOPPY REGISTERS') {
+  console.error('FAIL: sector 1 did not arrive via the floppy registers:\n' + t3);
+  process.exit(1);
+}
+if (litPixels(3) < 1000) {
+  console.error('FAIL: boot sector framebuffer block missing, lit =', litPixels(3));
+  process.exit(1);
+}
+console.log('boot disk: sector 0 ran, sector 1 read via the floppy registers (text shadow read)');
+
+console.log('PASS: boot banner on 8 machines, HELP answered, ROM import ran on machine 1 only, boot disk ran on machine 3');

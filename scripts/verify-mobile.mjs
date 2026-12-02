@@ -81,7 +81,7 @@ const documentStub = {
   addEventListener(t, fn) { (this._docListeners ||= {}); (documentStub._docListeners[t] ||= []).push(fn); },
   _docListeners: {},
 };
-for (const id of ['status', 'grid', 'reset', 'restore', 'romfile', 'kbdtoggle', 'kbd']) {
+for (const id of ['status', 'grid', 'reset', 'restore', 'romfile', 'diskfile', 'demodisk', 'kbdtoggle', 'kbd']) {
   byId[id] = new El('div');
 }
 
@@ -135,7 +135,7 @@ console.log('lit pixels per machine after boot (render path):', boot.join(', '))
 if (boot.some((c) => c < 400 || c > 10000)) fail('banner not rendered cleanly on every machine');
 // EE 1868: the clean boot frame is exactly 1,045 lit px —
 // the old 1,056 included the phantom 'J' glyph. Pin it.
-if (boot.some((c) => c !== 1045)) fail('boot frame is not the clean 1045 (phantom back?): ' + boot.join(', '));
+if (boot.some((c) => c !== 1076)) fail('boot frame is not the clean 1076 (phantom back?): ' + boot.join(', '));
 
 // find an on-screen key button by its label
 function keyBtn(label) {

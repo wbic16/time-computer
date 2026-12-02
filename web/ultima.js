@@ -18,7 +18,7 @@ function setStatus(html) { statusEl.innerHTML = html; }
 
 function buildPanes() {
   const grid = document.getElementById('grid');
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 8; i++) {
     const wrap = document.createElement('div');
     wrap.className = 'pane' + (i === 0 ? ' focused' : '');
     const tag = document.createElement('div');
@@ -188,6 +188,45 @@ function installControls() {
   });
 }
 
+function installDiskControls() {
+  const bootDiskBytes = async (bytes, name) => {
+    if (bytes.length === 0 || bytes.length > 1228800) {
+      setStatus('<span class="err">Disk import rejected: ' + name + ' is ' + bytes.length +
+        ' bytes (the floppy container holds 1..1228800).</span>');
+      return;
+    }
+    const hex = await sha256Hex(bytes.buffer);
+    const ptr = ex.ultima_disk_stage_ptr(bytes.length);
+    new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
+    if (ex.ultima_disk_commit(focus) !== 0) {
+      setStatus('<span class="err">Disk insert failed on machine <b>' + focus + '</b>.</span>');
+      return;
+    }
+    if (ex.ultima_boot_disk(focus) !== 0) {
+      setStatus('<span class="err">Machine <b>' + focus + '</b>: <b>' + name +
+        '</b> is inserted but blank — nothing to boot.</span>');
+      return;
+    }
+    setStatus('Booted machine <b>' + focus + '</b> from disk: <b>' + name + '</b> · ' +
+      bytes.length + ' bytes · sha256 <b>' + hex + '</b> · sector 0 running at $0800.');
+  };
+  document.getElementById('diskfile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    bootDiskBytes(new Uint8Array(await file.arrayBuffer()), file.name);
+  });
+  document.getElementById('demodisk').addEventListener('click', async () => {
+    try {
+      const resp = await fetch('demo-disk.img');
+      if (!resp.ok) throw new Error('fetch demo-disk.img: HTTP ' + resp.status);
+      bootDiskBytes(new Uint8Array(await resp.arrayBuffer()), 'demo-disk.img (Phext, Inc.)');
+    } catch (err) {
+      setStatus('<span class="err">Demo disk failed: ' + err.message + '</span>');
+    }
+  });
+}
+
 async function boot() {
   buildPanes();
   try {
@@ -202,7 +241,8 @@ async function boot() {
     buildKeyboard();
     installKeyboard();
     installControls();
-    setStatus('Booted: four machines running the <b>Phext, Inc. ROM</b>. ' +
+    installDiskControls();
+    setStatus('Booted: eight machines running the <b>Phext, Inc. ROM</b>. ' +
       'Click a pane and type &mdash; try <b>HELP</b>.');
     requestAnimationFrame(frame);
   } catch (err) {
