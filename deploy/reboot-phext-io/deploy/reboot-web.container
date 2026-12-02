@@ -1,0 +1,17 @@
+[Unit]
+Description=Reboot - reboot.phext.io computer lab (nginx, rootless podman)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=docker.io/library/nginx:alpine
+ContainerName=reboot-web
+PublishPort=127.0.0.1:3006:80
+Volume=/home/wbic16/reboot-deploy/site:/usr/share/nginx/html:ro
+Volume=/home/wbic16/reboot-deploy/default.conf:/etc/nginx/conf.d/default.conf:ro
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

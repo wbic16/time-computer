@@ -1,0 +1,15 @@
+# reboot.phext.io - bootstrap vhost (HTTP only), installed by
+# install-on-box.sh so certbot can answer the ACME challenge from
+# the docroot. Replaced by reboot.phext.io.vhost in the same run.
+server {
+    listen 80;
+    server_name reboot.phext.io;
+
+    location /.well-known/acme-challenge/ {
+        root /sites/web/reboot.phext.io;
+    }
+
+    location / {
+        return 404;
+    }
+}

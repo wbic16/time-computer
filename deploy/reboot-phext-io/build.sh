@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Build the reboot.phext.io publish tree: the Ultima computer
+# lab, built by this repo's own build.sh at the current HEAD.
+# Run from the hub clone of wbic16/time-computer.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "${HERE}/../.." && pwd)"
+
+( cd "${REPO}" && bash build.sh )
+
+mkdir -p "${HERE}/publish"
+cp "${REPO}/dist/index.html" "${HERE}/publish/index.html"
+cp "${REPO}/dist/ultima.js" "${HERE}/publish/ultima.js"
+cp "${REPO}/dist/bux.wasm" "${HERE}/publish/bux.wasm"
+cp "${HERE}/static/404.html" "${HERE}/publish/404.html"
+
+TC_REV="$(cd "${REPO}" && git rev-parse --short HEAD)"
+EE=$(( ( $(date +%s) - 1795327200 ) / 420 + 1 ))
+printf '{\n  "site": "reboot.phext.io",\n  "lab": "ultima-1.0",\n  "time_computer_rev": "%s",\n  "built_ee": %s\n}\n' \
+  "${TC_REV}" "${EE}" > "${HERE}/publish/version.json"
+echo "publish tree built at EE ${EE} from time-computer ${TC_REV}"

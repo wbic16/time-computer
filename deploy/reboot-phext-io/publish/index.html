@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ultima — Bux Workstation</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #0b0705; color: #e8d9c4;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 18px 12px 28px;
+  }
+  header { text-align: center; margin-bottom: 12px; }
+  header h1 {
+    margin: 0; font-size: 28px; letter-spacing: 0.35em; font-weight: 600;
+    color: #ffb35c; text-shadow: 0 0 18px rgba(255, 140, 0, 0.45);
+  }
+  header p { margin: 4px 0 0; font-size: 12px; color: #a68d64; letter-spacing: 0.12em; }
+  .panel {
+    background: #17100a; border: 1px solid #3a2812; border-radius: 18px;
+    padding: 14px; box-shadow: 0 0 60px rgba(255, 120, 0, 0.10), inset 0 0 40px rgba(0,0,0,0.6);
+    max-width: 1180px; width: 100%;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pane { position: relative; }
+  .pane canvas {
+    width: 100%; height: auto; display: block; background: #000;
+    border: 2px solid #2a1c0c; border-radius: 8px; cursor: pointer;
+  }
+  .pane.focused canvas { border-color: #ff9a1f; box-shadow: 0 0 22px rgba(255, 140, 0, 0.35); }
+  .pane .tag {
+    position: absolute; top: 8px; left: 10px; font-size: 11px; letter-spacing: 0.14em;
+    color: #ffb35c; background: rgba(0,0,0,0.55); padding: 2px 7px; border-radius: 4px;
+    pointer-events: none;
+  }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    margin-top: 14px;
+  }
+  button, .filebtn {
+    background: #241708; color: #ffb35c; border: 1px solid #6b4514;
+    border-radius: 8px; padding: 8px 16px; font: inherit; font-size: 13px;
+    letter-spacing: 0.08em; cursor: pointer;
+  }
+  button:hover, .filebtn:hover { background: #33200c; border-color: #ff9a1f; }
+  input[type="file"] { display: none; }
+  .kbd {
+    display: none; margin-top: 12px; position: sticky; bottom: 0; z-index: 5;
+    background: #17100a; padding: 8px 0 4px;
+  }
+  .kbd.show { display: block; }
+  @media (pointer: coarse) {
+    .kbd { display: block; }
+    .kbd.hide { display: none; }
+  }
+  .kbd-row { display: flex; gap: 6px; justify-content: center; margin-top: 6px; }
+  .kbd-key {
+    flex: 1 1 0; min-width: 0; padding: 12px 0; font-size: 15px; text-align: center;
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .kbd-key.wide { flex: 2.4 1 0; }
+  .kbd-key.med { flex: 1.6 1 0; }
+  .status { font-size: 12px; color: #a68d64; min-height: 1.2em; margin-top: 10px; word-break: break-all; }
+  .status b { color: #e8d9c4; font-weight: 600; }
+  footer {
+    margin-top: 16px; text-align: center; font-size: 12px; color: #8a7350;
+    line-height: 1.7; max-width: 900px;
+  }
+  footer .cmds { color: #c8ab7d; }
+  .err { color: #ff7a5c; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ULTIMA</h1>
+  <p>BUX QUAD-BOX WORKSTATION &middot; FOUR MACHINES &middot; ONE PANEL</p>
+</header>
+
+<div class="panel">
+  <div class="grid" id="grid"></div>
+  <div class="controls">
+    <button id="reset" type="button">RESET ALL</button>
+    <label class="filebtn" for="romfile">IMPORT ROM (FOCUSED MACHINE)</label>
+    <input type="file" id="romfile">
+    <button id="restore" type="button">RESTORE PHEXT, INC. ROM</button>
+    <button id="kbdtoggle" type="button">KEYBOARD</button>
+  </div>
+  <div class="kbd" id="kbd" aria-label="On-screen keyboard"></div>
+  <div class="status" id="status">Booting&hellip;</div>
+</div>
+
+<footer>
+  <div>Machines boot the <b>Phext, Inc. ROM</b> by default &mdash; our clean-room monitor.
+  Import brings your own ROM for the focused machine; it boots top-aligned, vector at its top.</div>
+  <div class="cmds">MONITOR: HELP &middot; CLS &middot; RUN XXXX &middot; XXXX (examine 16 bytes) &middot; XXXX: BB BB (deposit) &middot; click a pane to focus the keyboard</div>
+  <div>Copyright &copy; 2026 Phext, Inc. &middot; MIT</div>
+</footer>
+
+<script src="ultima.js"></script>
+</body>
+</html>
