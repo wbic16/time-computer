@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BUX_REV="36ad19b23efbed57c3a2826f24c71a0d1f8d1792"
+BUX_REV="b546427ad47406b476a7a2733b48ed5250190c84"
 
 if [ ! -d build/bux/.git ]; then
   mkdir -p build

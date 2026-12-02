@@ -54,6 +54,14 @@ function shadowText(i) {
   }
   return out;
 }
+// The banner must state the model year (EE 2042): the
+// S1982 landing never committed the rebuilt ROM asset,
+// and the boxes booted an S1981 banner for a day before
+// a browser check read the actual line.
+if (!shadowText(0).includes('64K RAM - 1000000 HZ')) {
+  console.error('FAIL: ROM banner does not state the S1982 spec');
+  process.exit(1);
+}
 for (let i = 0; i < 8; i++) {
   const t = shadowText(i);
   if (!t.includes('READY.')) {
