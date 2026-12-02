@@ -38,6 +38,11 @@ function buildPanes() {
     };
     canvas.addEventListener('click', () => setFocus(i));
     canvas.addEventListener('touchend', (e) => { e.preventDefault(); setFocus(i); }, { passive: false });
+    canvas.addEventListener('dblclick', () => {
+      setFocus(i);
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (canvas.requestFullscreen) canvas.requestFullscreen();
+    });
     // The physical drive render: a Disk II floppy slot
     // and a hot-plug SSD caddy, both drop targets.
     const drive = document.createElement('div');
