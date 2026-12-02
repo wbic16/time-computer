@@ -106,6 +106,10 @@
     border: 2px solid #2a1c0c; border-radius: 8px; cursor: pointer;
   }
   .pane.focused canvas { border-color: #ff9a1f; box-shadow: 0 0 22px rgba(255, 140, 0, 0.35); }
+  .pane canvas:fullscreen {
+    width: 100%; height: 100%; object-fit: contain;
+    background: #000; border: none; border-radius: 0;
+  }
   .pane .tag {
     position: absolute; top: 8px; left: 10px; font-size: 11px; letter-spacing: 0.14em;
     color: #ffb35c; background: rgba(0,0,0,0.55); padding: 2px 7px; border-radius: 4px;
@@ -240,7 +244,7 @@
 <footer>
   <div>Machines boot the <b>Phext, Inc. ROM</b> by default &mdash; our clean-room monitor.
   Import brings your own ROM for the focused machine; it boots top-aligned, vector at its top.</div>
-  <div class="cmds">MONITOR: HELP &middot; CLS &middot; RUN XXXX &middot; XXXX (examine 16 bytes) &middot; XXXX: BB BB (deposit) &middot; click a pane to focus the keyboard</div>
+  <div class="cmds">MONITOR: HELP &middot; CLS &middot; RUN XXXX &middot; XXXX (examine 16 bytes) &middot; XXXX: BB BB (deposit) &middot; click a pane to focus the keyboard &middot; double-click a monitor to full-screen it</div>
   <div>Copyright &copy; 2026 Phext, Inc. &middot; MIT</div>
 </footer>
 
