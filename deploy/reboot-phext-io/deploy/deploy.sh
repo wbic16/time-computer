@@ -30,13 +30,14 @@ cp "${HERE}/deploy-remote.sh" "${HERE}/reboot-web.container" \
 ( cd "${STAGE}" && find site -type f | sort | xargs sha256sum > manifest.sha256 )
 echo "staged $(find "${STAGE}/site" -type f | wc -l) web files + tooling"
 
-tar czf - -C "${STAGE}" . | ssh -o BatchMode=yes "${BOX}" 'bash -s' <<'EOF'
-set -e
+BUNDLE="$(mktemp /tmp/reboot-stage-XXXX.tgz)"
+tar czf "${BUNDLE}" -C "${STAGE}" .
+scp -q -o BatchMode=yes "${BUNDLE}" "${BOX}:/tmp/reboot-stage.tgz"
+ssh -o BatchMode=yes "${BOX}" 'set -e
 mkdir -p ~/reboot-deploy
-tar xzf - -C ~/reboot-deploy
+tar xzf /tmp/reboot-stage.tgz -C ~/reboot-deploy
 chmod -R a+rX ~/reboot-deploy/site
-ls ~/reboot-deploy
-EOF
+ls ~/reboot-deploy'
 
 ssh -o BatchMode=yes "${BOX}" 'bash ~/reboot-deploy/deploy-remote.sh'
-rm -rf "${STAGE}"
+rm -rf "${STAGE}" "${BUNDLE}"
