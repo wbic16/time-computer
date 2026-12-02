@@ -203,4 +203,37 @@ if (litPixels(4) < 500) {
 }
 console.log('real disk: 143,360-byte image booted through the Disk II path, sector 1 read via READSECT (text page read)');
 
-console.log('PASS: boot banner on 8 machines, HELP answered, ROM import ran on machine 1 only, boot disk ran on machine 3, real .dsk booted on machine 4');
+// Hot-plug SSD path: stage the SSD demo image into
+// machine 5, commit it to the drive, boot from it. The
+// boot sector banners the shadow, then reads sector 1
+// through the SSD registers.
+const ssd = readFileSync('dist/demo-ssd.img');
+const ssp = ex.ultima_disk_stage_ptr(ssd.length);
+new Uint8Array(mem.buffer, ssp, ssd.length).set(ssd);
+if (ex.ultima_ssd_commit(5) !== 0) {
+  console.error('FAIL: SSD image refused on machine 5');
+  process.exit(1);
+}
+if (ex.ultima_ssd_boot(5) !== 0) {
+  console.error('FAIL: SSD boot refused on machine 5');
+  process.exit(1);
+}
+for (let f = 0; f < 120; f++) ex.ultima_run_frame();
+const srows = shadowText(5).split('\n');
+console.log('machine 5 shadow row 0:', JSON.stringify(srows[0].trimEnd()));
+console.log('machine 5 shadow row 1:', JSON.stringify(srows[1].trimEnd()));
+if (!srows[0].startsWith('BUX SSD BOOT - SECTOR 0 RUNNING')) {
+  console.error('FAIL: SSD boot banner missing');
+  process.exit(1);
+}
+if (!srows[1].startsWith('SECTOR 1 READ VIA SSD REGISTERS')) {
+  console.error('FAIL: sector 1 did not arrive via the SSD registers');
+  process.exit(1);
+}
+if (litPixels(5) < 1000) {
+  console.error('FAIL: SSD boot frame not painted, lit =', litPixels(5));
+  process.exit(1);
+}
+console.log('ssd: demo image hot-plugged and booted on machine 5, sector 1 read via the SSD registers (text shadow read)');
+
+console.log('PASS: boot banner on 8 machines, HELP answered, ROM import ran on machine 1 only, boot disk ran on machine 3, real .dsk booted on machine 4, SSD booted on machine 5');

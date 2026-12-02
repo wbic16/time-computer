@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BUX_REV="4e6474cd46c4fc700b8e31c5c638cb0bea874265"
+BUX_REV="36ad19b23efbed57c3a2826f24c71a0d1f8d1792"
 
 if [ ! -d build/bux/.git ]; then
   mkdir -p build
@@ -31,4 +31,5 @@ cp web/index.html web/ultima.js dist/
 cp build/bux/target/wasm32-unknown-unknown/release/bux.wasm dist/
 cp build/bux/assets/demo-disk.img dist/
 cp build/bux/tools/test-dsk/test-dos.dsk dist/
+cp build/bux/assets/demo-ssd.img dist/
 echo "built dist/ (bux @ $BUX_REV)"

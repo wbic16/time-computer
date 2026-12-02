@@ -81,7 +81,7 @@ const documentStub = {
   addEventListener(t, fn) { (this._docListeners ||= {}); (documentStub._docListeners[t] ||= []).push(fn); },
   _docListeners: {},
 };
-for (const id of ['status', 'grid', 'reset', 'restore', 'romfile', 'diskfile', 'demodisk', 'testdsk', 'kbdtoggle', 'kbd']) {
+for (const id of ['status', 'grid', 'reset', 'restore', 'romfile', 'diskfile', 'demodisk', 'testdsk', 'ssddemo', 'kbdtoggle', 'kbd']) {
   byId[id] = new El('div');
 }
 

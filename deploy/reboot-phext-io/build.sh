@@ -15,6 +15,7 @@ cp "${REPO}/dist/ultima.js" "${HERE}/publish/ultima.js"
 cp "${REPO}/dist/bux.wasm" "${HERE}/publish/bux.wasm"
 cp "${REPO}/dist/demo-disk.img" "${HERE}/publish/demo-disk.img"
 cp "${REPO}/dist/test-dos.dsk" "${HERE}/publish/test-dos.dsk"
+cp "${REPO}/dist/demo-ssd.img" "${HERE}/publish/demo-ssd.img"
 cp "${HERE}/static/404.html" "${HERE}/publish/404.html"
 
 TC_REV="$(cd "${REPO}" && git rev-parse --short HEAD)"
