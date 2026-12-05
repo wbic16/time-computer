@@ -16,9 +16,29 @@ const panes = [];     // {canvas, ctx, off, offCtx, img, glow:Float32Array, tag}
 const statusEl = document.getElementById('status');
 function setStatus(html) { statusEl.innerHTML = html; }
 
-function buildPanes() {
+// The machine shelf: one Bux box per model year, each
+// its own pinned build of the same byte-identical core
+// (MODELS.md) — the year lives in the consts around
+// the core. Picking a machine swaps the whole lab.
+const MODELS = {
+  s1977: { name: 'S1977', sub: 'THE FOUNDING QUAD', wasm: 'bux-s1977.wasm', machines: 4, ssdBytes: 8388608, ssdBps: 262144, spec: '4 \u00D7 262144 Hz \u00B7 64 KB each \u00B7 8 MB SSD' },
+  s1979: { name: 'S1979', sub: 'THE CLOCK PRODUCT', wasm: 'bux-s1979.wasm', machines: 4, ssdBytes: 8388608, ssdBps: 262144, spec: '4 \u00D7 500000 Hz \u00B7 64 KB each \u00B7 8 MB SSD' },
+  s1981: { name: 'S1981', sub: 'THE MEMORY PRODUCT', wasm: 'bux-s1981.wasm', machines: 4, ssdBytes: 8388608, ssdBps: 262144, spec: '4 \u00D7 500000 Hz \u00B7 128 KB each \u00B7 8 MB SSD' },
+  s1982: { name: 'S1982', sub: 'THE DELIVERABLE', wasm: 'bux.wasm', machines: 8, ssdBytes: 10485760, ssdBps: 614400, spec: '8 \u00D7 1000000 Hz \u00B7 64 KB each \u00B7 10 MB SSD' },
+};
+let currentModel = 's1982';
+let switching = false;
+// Assigned by installDiskControls; the pane drop
+// wiring lives at module level so a model switch can
+// rebind the fresh panes' drives.
+let bootDiskBytes = null;
+let fetchMedia = null;
+
+function buildPanes(count) {
   const grid = document.getElementById('grid');
-  for (let i = 0; i < 8; i++) {
+  grid.innerHTML = '';
+  panes.length = 0;
+  for (let i = 0; i < count; i++) {
     const wrap = document.createElement('div');
     wrap.className = 'pane' + (i === 0 ? ' focused' : '');
     const tag = document.createElement('div');
@@ -229,7 +249,7 @@ function installDiskControls() {
     slot.classList.add('active');
     setTimeout(() => slot.classList.remove('active'), 1400);
   };
-  const bootDiskBytes = async (bytes, name, target = focus, via = 'floppy') => {
+  bootDiskBytes = async (bytes, name, target = focus, via = 'floppy') => {
     if (via === 'ssd') {
       // The hot-plug SSD path: Bux-standard images
       // only — a real Disk II image belongs in the
@@ -238,9 +258,9 @@ function installDiskControls() {
         setStatus('<span class="err">' + name + ' is a real Disk II image — drop it on the floppy slot, not the SSD caddy.</span>');
         return;
       }
-      if (bytes.length === 0 || bytes.length > 10485760) {
+      if (bytes.length === 0 || bytes.length > MODELS[currentModel].ssdBytes) {
         setStatus('<span class="err">SSD insert rejected: ' + name + ' is ' + bytes.length +
-          ' bytes (the SSD holds 1..10485760).</span>');
+          ' bytes (this model\'s SSD holds 1..' + MODELS[currentModel].ssdBytes + ').</span>');
         return;
       }
       const hex = await sha256Hex(bytes.buffer);
@@ -258,7 +278,7 @@ function installDiskControls() {
       }
       setFocus(target);
       setStatus('Hot-plugged the SSD on machine <b>' + target + '</b> and booted it: <b>' + name + '</b> · ' +
-        bytes.length + ' bytes · sha256 <b>' + hex + '</b> · sector 0 at $0800, follow-ups through the SSD registers at 614,400 B/s.');
+        bytes.length + ' bytes · sha256 <b>' + hex + '</b> · sector 0 at $0800, follow-ups through the SSD registers at ' + MODELS[currentModel].ssdBps.toLocaleString('en-US') + ' B/s.');
       return;
     }
     if (bytes.length === 143360) {
@@ -306,7 +326,7 @@ function installDiskControls() {
     if (!file) return;
     bootDiskBytes(new Uint8Array(await file.arrayBuffer()), file.name);
   });
-  const fetchMedia = async (kind) => {
+  fetchMedia = async (kind) => {
     const m = MEDIA[kind];
     const resp = await fetch(m.file);
     if (!resp.ok) throw new Error('fetch ' + m.file + ': HTTP ' + resp.status);
@@ -332,9 +352,15 @@ function installDiskControls() {
   wireDisk('demodisk', 'demo');
   wireDisk('testdsk', 'test');
   wireDisk('ssddemo', 'ssddemo');
-  // Drive drop targets: a library medium boots through
-  // its own device path on the target machine; a file
-  // from the OS takes the path of the slot it lands on.
+  wirePaneDrops();
+}
+
+// Drive drop targets: a library medium boots through
+// its own device path on the target machine; a file
+// from the OS takes the path of the slot it lands on.
+// Bound per pane build — a model switch rebuilds the
+// panes, and the fresh drives need their own wiring.
+function wirePaneDrops() {
   panes.forEach((p, idx) => {
     if (!p.slots) return;
     for (const slot of p.slots) {
@@ -364,23 +390,71 @@ function installDiskControls() {
   });
 }
 
-async function boot() {
-  buildPanes();
+async function startBox(wasmFile) {
+  const resp = await fetch(wasmFile);
+  if (!resp.ok) throw new Error('fetch ' + wasmFile + ': HTTP ' + resp.status);
+  const buf = await resp.arrayBuffer();
+  const { instance } = await WebAssembly.instantiate(buf, {});
+  ex = instance.exports;
+  memory = ex.memory;
+  ex.ultima_boot();
+  ex.ultima_set_focus(0);
+}
+
+function buildMachineShelf() {
+  const shelf = document.getElementById('machineshelf');
+  for (const key of Object.keys(MODELS)) {
+    const m = MODELS[key];
+    const card = document.createElement('div');
+    card.className = 'machine' + (key === currentModel ? ' active' : '');
+    card.dataset.model = key;
+    const scr = document.createElement('div');
+    scr.className = 'mscreen';
+    const nm = document.createElement('div');
+    nm.className = 'mname';
+    nm.textContent = m.name + ' \u00B7 ' + m.sub;
+    const sp = document.createElement('div');
+    sp.className = 'mspec';
+    sp.textContent = m.spec;
+    card.appendChild(scr); card.appendChild(nm); card.appendChild(sp);
+    card.addEventListener('click', () => switchModel(key));
+    shelf.appendChild(card);
+  }
+}
+
+async function switchModel(key) {
+  if (switching || key === currentModel || !ex) return;
+  switching = true;
+  const m = MODELS[key];
   try {
-    const resp = await fetch('bux.wasm');
-    if (!resp.ok) throw new Error('fetch bux.wasm: HTTP ' + resp.status);
-    const buf = await resp.arrayBuffer();
-    const { instance } = await WebAssembly.instantiate(buf, {});
-    ex = instance.exports;
-    memory = ex.memory;
-    ex.ultima_boot();
-    ex.ultima_set_focus(0);
+    setStatus('Switching the lab to the <b>' + m.name + '</b> &mdash; ' + m.sub.toLowerCase() + '&hellip;');
+    buildPanes(m.machines);
+    await startBox(m.wasm);
+    currentModel = key;
+    document.querySelectorAll('.machine').forEach(c =>
+      c.classList.toggle('active', c.dataset.model === key));
+    setFocus(0);
+    wirePaneDrops();
+    setStatus('The lab is now the <b>' + m.name + '</b> \u00B7 ' + m.sub + ' \u2014 ' + m.spec +
+      '. Drag a disk from the library onto a drive, or click a pane and type \u2014 try <b>HELP</b>.');
+  } catch (err) {
+    setStatus('<span class="err">Model switch failed: ' + err.message + '</span>');
+  }
+  switching = false;
+}
+
+async function boot() {
+  buildMachineShelf();
+  buildPanes(MODELS.s1982.machines);
+  try {
+    await startBox(MODELS.s1982.wasm);
     buildKeyboard();
     installKeyboard();
     installControls();
     installDiskControls();
     setStatus('Booted: eight machines running the <b>Phext, Inc. ROM</b>. ' +
-      'Drag a disk from the library onto a drive, or click a pane and type &mdash; try <b>HELP</b>.');
+      'Pick a machine on the top shelf to swap the whole lab to another model year \u2014 ' +
+      'or drag a disk from the library onto a drive and type <b>HELP</b>.');
     requestAnimationFrame(frame);
   } catch (err) {
     setStatus('<span class="err">Boot failed: ' + err.message + '</span>');
