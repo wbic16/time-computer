@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BUX_REV="b546427ad47406b476a7a2733b48ed5250190c84"
+BUX_REV="00f966ac1463e228216dfd250755e43e0edfe8b3"
 
 if [ ! -d build/bux/.git ]; then
   mkdir -p build
@@ -33,3 +33,4 @@ cp build/bux/assets/demo-disk.img dist/
 cp build/bux/tools/test-dsk/test-dos.dsk dist/
 cp build/bux/assets/demo-ssd.img dist/
 echo "built dist/ (bux @ $BUX_REV)"
+python3 tools/build_models.py
