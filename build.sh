@@ -5,13 +5,14 @@
 # library for wasm32-unknown-unknown (the Phext, Inc. ROM
 # image is committed in bux at assets/monitor.bin and is
 # embedded in the library), and assembles the static site:
-# web/index.html + web/ultima.js + bux.wasm.
+# web/front.html (the door) + web/index.html (the lab,
+# at lab.html) + web/ultima.js + web/front.js + bux.wasm.
 #
 # Copyright (c) 2026 Phext, Inc. MIT license.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BUX_REV="00f966ac1463e228216dfd250755e43e0edfe8b3"
+BUX_REV="bd0fee10c11df56b267181a1cd0de9b8ecfa0f18"
 
 if [ ! -d build/bux/.git ]; then
   mkdir -p build
@@ -27,10 +28,13 @@ cargo build --release --target wasm32-unknown-unknown --lib \
 
 rm -rf dist
 mkdir -p dist
-cp web/index.html web/ultima.js dist/
+cp web/front.html dist/index.html
+cp web/index.html dist/lab.html
+cp web/ultima.js web/front.js dist/
 cp build/bux/target/wasm32-unknown-unknown/release/bux.wasm dist/
 cp build/bux/assets/demo-disk.img dist/
 cp build/bux/tools/test-dsk/test-dos.dsk dist/
 cp build/bux/assets/demo-ssd.img dist/
+cp build/bux/assets/launch-disk.img dist/
 echo "built dist/ (bux @ $BUX_REV)"
 python3 tools/build_models.py

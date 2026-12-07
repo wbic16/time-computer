@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bux Computers — Time Machines of 1977a</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: #060504; color: #e8ded0;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 28px 16px 40px;
+  }
+  .monitor {
+    position: relative; padding: 16px; border-radius: 18px;
+    background: linear-gradient(160deg, #241c14, #120d09 60%, #1a140e);
+    box-shadow: 0 18px 60px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,190,120,.15);
+    max-width: min(92vw, 900px);
+  }
+  #stage canvas {
+    display: block; width: 100%; height: auto; border-radius: 8px;
+    background: #000; image-rendering: pixelated; cursor: pointer;
+  }
+  .glass {
+    position: absolute; inset: 16px; border-radius: 8px;
+    pointer-events: none;
+    background:
+      radial-gradient(120% 90% at 50% 40%, rgba(255,170,80,.05), rgba(0,0,0,.28) 78%),
+      repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px);
+    box-shadow: inset 0 0 60px rgba(0,0,0,.55);
+  }
+  #status {
+    margin-top: 20px; max-width: 640px; text-align: center;
+    font-size: 14px; line-height: 1.55; color: #cdbfa8;
+  }
+  #status b { color: #ffb35c; }
+  .err { color: #ff7a6b; }
+  #enterlink {
+    margin-top: 18px; display: inline-block; padding: 12px 26px;
+    border: 1px solid #ffb35c; border-radius: 8px; color: #ffb35c;
+    text-decoration: none; font-size: 16px; letter-spacing: .12em;
+  }
+  #enterlink:hover, #enterlink:focus { background: rgba(255,160,60,.12); }
+  footer {
+    margin-top: 30px; font-size: 12px; color: #8a7a63; text-align: center;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+  <div class="monitor">
+    <div id="stage"></div>
+    <div class="glass"></div>
+  </div>
+  <div id="status">Booting the launch machine&hellip;</div>
+  <a id="enterlink" href="lab.html">ENTER THE LAB &rarr;</a>
+  <footer>
+    Phext, Inc. &middot; Ultima &mdash; the computer lab of 1977a<br>
+    Every machine remembers every moment. Nothing is ever lost.
+  </footer>
+  <script src="front.js"></script>
+</body>
+</html>
