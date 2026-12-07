@@ -3,270 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ultima — Bux Workstation</title>
+<title>Bux Computers — Time Machines of 1977a</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   body {
-    margin: 0; background: #0b0705; color: #e8d9c4;
-    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    margin: 0; min-height: 100vh; background: #060504; color: #e8ded0;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
     display: flex; flex-direction: column; align-items: center;
-    min-height: 100vh; padding: 18px 12px 28px;
+    padding: 28px 16px 40px;
   }
-  header { text-align: center; margin-bottom: 12px; }
-  header h1 {
-    margin: 0; font-size: 28px; letter-spacing: 0.35em; font-weight: 600;
-    color: #ffb35c; text-shadow: 0 0 18px rgba(255, 140, 0, 0.45);
+  .monitor {
+    position: relative; padding: 16px; border-radius: 18px;
+    background: linear-gradient(160deg, #241c14, #120d09 60%, #1a140e);
+    box-shadow: 0 18px 60px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,190,120,.15);
+    max-width: min(92vw, 900px);
   }
-  header p { margin: 4px 0 0; font-size: 12px; color: #a68d64; letter-spacing: 0.12em; }
-  .panel {
-    background: #17100a; border: 1px solid #3a2812; border-radius: 18px;
-    padding: 14px; box-shadow: 0 0 60px rgba(255, 120, 0, 0.10), inset 0 0 40px rgba(0,0,0,0.6);
-    max-width: 1240px; width: 100%;
+  #stage canvas {
+    display: block; width: 100%; height: auto; border-radius: 8px;
+    background: #000; image-rendering: pixelated; cursor: pointer;
   }
-  .layout { display: flex; gap: 14px; align-items: flex-start; }
-  .lab { flex: 1 1 auto; min-width: 0; }
-
-  /* ---- the software library (left) ---- */
-  .library {
-    flex: 0 0 218px; position: sticky; top: 14px;
-    background: linear-gradient(180deg, #1d1206, #140c04);
-    border: 1px solid #3a2812; border-radius: 12px; padding: 12px 10px;
-    overflow: hidden;
+  .glass {
+    position: absolute; inset: 16px; border-radius: 8px;
+    pointer-events: none;
+    background:
+      radial-gradient(120% 90% at 50% 40%, rgba(255,170,80,.05), rgba(0,0,0,.28) 78%),
+      repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px);
+    box-shadow: inset 0 0 60px rgba(0,0,0,.55);
   }
-  .lib-head {
-    font-size: 11px; letter-spacing: 0.22em; color: #ffb35c;
-    border-bottom: 1px solid #3a2812; padding-bottom: 6px; margin: 4px 0 10px;
+  #status {
+    margin-top: 20px; max-width: 640px; text-align: center;
+    font-size: 14px; line-height: 1.55; color: #cdbfa8;
   }
-  .shelf { position: relative; display: flex; flex-direction: column; gap: 10px; padding-bottom: 4px; }
-  .shelf::after {
-    content: ""; position: absolute; inset: -20% -10%; pointer-events: none;
-    background: linear-gradient(115deg, transparent 42%, rgba(255, 179, 92, 0.07) 50%, transparent 58%);
-    animation: sheen 7s ease-in-out infinite;
+  #status b { color: #ffb35c; }
+  .err { color: #ff7a6b; }
+  #enterlink {
+    margin-top: 18px; display: inline-block; padding: 12px 26px;
+    border: 1px solid #ffb35c; border-radius: 8px; color: #ffb35c;
+    text-decoration: none; font-size: 16px; letter-spacing: .12em;
   }
-  @keyframes sheen {
-    0%, 55% { transform: translateX(-70%); }
-    85%, 100% { transform: translateX(70%); }
-  }
-  @keyframes bob {
-    from { transform: translateY(0); }
-    to { transform: translateY(-3px); }
-  }
-  .disk {
-    display: block; width: 100%; text-align: left; cursor: grab;
-    background: none; border: none; padding: 0; font: inherit;
-    animation: bob 3.4s ease-in-out infinite alternate;
-  }
-  .shelf .disk:nth-child(2) { animation-duration: 4.1s; animation-delay: 0.5s; }
-  .shelf .disk:nth-child(3) { animation-duration: 3.8s; animation-delay: 1.1s; }
-  .shelf .disk:nth-child(4) { animation-duration: 4.4s; animation-delay: 0.2s; }
-  .shelf .disk:nth-child(5) { animation-duration: 3.6s; animation-delay: 0.8s; }
-  .disk:hover .floppy, .disk:hover .caddy { border-color: #ff9a1f; }
-  .disk:active { cursor: grabbing; }
-  .floppy {
-    display: block; border: 1px solid #6b4514; border-radius: 8px;
-    background: linear-gradient(160deg, #2a2016, #17100a);
-    padding: 7px 8px 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.5);
-  }
-  .shutter {
-    display: block; height: 16px; border-radius: 3px; margin: 0 12px 7px;
-    background: linear-gradient(180deg, #8a7350, #5d4a2e);
-    box-shadow: inset 0 0 0 2px rgba(0,0,0,0.35), inset 0 -6px 0 rgba(0,0,0,0.25);
-  }
-  .flabel { display: block; background: #241708; border: 1px solid #6b4514; border-radius: 4px; padding: 5px 7px; }
-  .flabel b { display: block; color: #ffb35c; font-size: 12px; letter-spacing: 0.08em; font-weight: 600; }
-  .flabel i { display: block; color: #a68d64; font-size: 10px; font-style: normal; margin-top: 2px; letter-spacing: 0.04em; }
-  .caddy {
-    display: block; border: 1px solid #4d5a52; border-radius: 8px;
-    background: linear-gradient(160deg, #232a26, #12160f);
-    padding: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.5);
-  }
-  .caddy .grip {
-    display: block; height: 10px; border-radius: 3px; margin: 0 18px 7px;
-    background: repeating-linear-gradient(90deg, #4d5a52 0 6px, #232a26 6px 12px);
-  }
-  .caddy .flabel { background: #10160f; border-color: #4d5a52; }
-  .caddy .flabel b { color: #9fe8b1; }
-  .console-btns { display: flex; flex-direction: column; gap: 8px; }
-  .console-btns button { width: 100%; }
-  .machine {
-    background: linear-gradient(180deg, #1d1712, #120e0b);
-    border: 1px solid #3a2a16; border-radius: 8px;
-    padding: 8px 9px; margin-bottom: 8px; cursor: pointer;
-    transition: border-color 0.15s, box-shadow 0.15s;
-  }
-  .machine:hover { border-color: #8a5a20; }
-  .machine.active { border-color: #ff9a1f; box-shadow: 0 0 14px rgba(255, 140, 0, 0.25); }
-  .mscreen {
-    height: 26px; border-radius: 3px; margin-bottom: 6px;
-    background: #0a0705; border: 1px solid #2c1f10;
-    box-shadow: inset 0 0 12px rgba(255, 140, 0, 0.35);
-  }
-  .machine.active .mscreen { box-shadow: inset 0 0 16px rgba(255, 154, 31, 0.65); }
-  .mname { font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; color: #ffb35c; }
-  .mspec { font-size: 10px; color: #8a7350; margin-top: 2px; line-height: 1.5; }
-  .lib-note { font-size: 10.5px; line-height: 1.6; color: #8a7350; margin-top: 10px; }
-  button, .filebtn {
-    background: #241708; color: #ffb35c; border: 1px solid #6b4514;
-    border-radius: 8px; padding: 8px 16px; font: inherit; font-size: 13px;
-    letter-spacing: 0.08em; cursor: pointer;
-  }
-  button:hover, .filebtn:hover { background: #33200c; border-color: #ff9a1f; }
-  input[type="file"] { display: none; }
-
-  /* ---- the machines ---- */
-  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-  .pane { position: relative; }
-  .pane canvas {
-    width: 100%; height: auto; display: block; background: #000;
-    border: 2px solid #2a1c0c; border-radius: 8px; cursor: pointer;
-  }
-  .pane.focused canvas { border-color: #ff9a1f; box-shadow: 0 0 22px rgba(255, 140, 0, 0.35); }
-  .pane canvas:fullscreen {
-    width: 100%; height: 100%; object-fit: contain;
-    background: #000; border: none; border-radius: 0;
-  }
-  .pane .tag {
-    position: absolute; top: 8px; left: 10px; font-size: 11px; letter-spacing: 0.14em;
-    color: #ffb35c; background: rgba(0,0,0,0.55); padding: 2px 7px; border-radius: 4px;
-    pointer-events: none; z-index: 2;
-  }
-
-  /* ---- the physical drive renders ---- */
-  .drive {
-    margin-top: 6px; border: 1px solid #3a2812; border-radius: 8px;
-    background: linear-gradient(180deg, #241a10, #17100a);
-    padding: 6px; display: flex; flex-direction: column; gap: 5px;
-    box-shadow: inset 0 1px 0 rgba(255, 179, 92, 0.12);
-  }
-  .slot {
-    display: flex; align-items: center; gap: 7px;
-    border: 1px solid #2a1c0c; border-radius: 5px; padding: 4px 7px;
-    background: #0d0803; transition: border-color 0.15s, box-shadow 0.15s;
-  }
-  .slot .mouth {
-    flex: 1 1 auto; height: 7px; border-radius: 3px;
-    background: #000; box-shadow: inset 0 2px 3px rgba(0,0,0,0.9), 0 1px 0 rgba(255,179,92,0.15);
-  }
-  .slot .grip {
-    flex: 1 1 auto; height: 7px; border-radius: 3px;
-    background: repeating-linear-gradient(90deg, #39423c 0 5px, #141a16 5px 10px);
-  }
-  .led { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #571f08; }
-  .led.g { background: #123d1e; }
-  .slot.active .led { background: #ff5f1f; box-shadow: 0 0 8px #ff5f1f; animation: blink 0.18s steps(2) infinite; }
-  .slot.active .led.g { background: #3dff7a; box-shadow: 0 0 8px #3dff7a; }
-  @keyframes blink { 50% { opacity: 0.35; } }
-  .drive-label { flex: 0 0 auto; font-size: 9px; letter-spacing: 0.14em; color: #a68d64; }
-  .slot.dragover {
-    border-color: #ff9a1f; box-shadow: 0 0 12px rgba(255, 140, 0, 0.45);
-  }
-  .slot.dragover .drive-label { color: #ffb35c; }
-
-  .kbd {
-    display: none; margin-top: 12px; position: sticky; bottom: 0; z-index: 5;
-    background: #17100a; padding: 8px 0 4px;
-  }
-  .kbd.show { display: block; }
-  @media (pointer: coarse) {
-    .kbd { display: block; }
-    .kbd.hide { display: none; }
-  }
-  .kbd-row { display: flex; gap: 6px; justify-content: center; margin-top: 6px; }
-  .kbd-key {
-    flex: 1 1 0; min-width: 0; padding: 12px 0; font-size: 15px; text-align: center;
-    touch-action: manipulation; user-select: none; -webkit-user-select: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .kbd-key.wide { flex: 2.4 1 0; }
-  .kbd-key.med { flex: 1.6 1 0; }
-  .status { font-size: 12px; color: #a68d64; min-height: 1.2em; margin-top: 10px; word-break: break-all; }
-  .status b { color: #e8d9c4; font-weight: 600; }
+  #enterlink:hover, #enterlink:focus { background: rgba(255,160,60,.12); }
   footer {
-    margin-top: 16px; text-align: center; font-size: 12px; color: #8a7350;
-    line-height: 1.7; max-width: 900px;
-  }
-  footer .cmds { color: #c8ab7d; }
-  .err { color: #ff7a5c; }
-  @media (max-width: 900px) {
-    .layout { flex-direction: column; }
-    .library { position: static; flex: 1 1 auto; width: 100%; }
-    .shelf { flex-direction: row; flex-wrap: wrap; }
-    .shelf .disk { flex: 1 1 150px; }
-    .grid { grid-template-columns: repeat(2, 1fr); }
+    margin-top: 30px; font-size: 12px; color: #8a7a63; text-align: center;
+    line-height: 1.6;
   }
 </style>
 </head>
 <body>
-<header>
-  <h1>ULTIMA</h1>
-  <p>BUX S1982 WORKSTATION &middot; EIGHT MACHINES &middot; ONE PANEL</p>
-</header>
-
-<div class="panel">
-  <div class="layout">
-    <aside class="library">
-      <div class="lib-head">MACHINES</div>
-      <div id="machineshelf"></div>
-      <div class="lib-note">Four model years, one core &mdash; picking a machine swaps the whole lab to that year&rsquo;s box.</div>
-      <div class="lib-head">SOFTWARE LIBRARY</div>
-      <div class="shelf">
-        <button class="disk" id="demodisk" type="button" draggable="true">
-          <span class="floppy">
-            <span class="shutter"></span>
-            <span class="flabel"><b>DEMO DISK</b><i>Bux standard &middot; 1.2 MB floppy</i></span>
-          </span>
-        </button>
-        <button class="disk" id="testdsk" type="button" draggable="true">
-          <span class="floppy">
-            <span class="shutter"></span>
-            <span class="flabel"><b>TEST .DSK</b><i>Real Disk II format &middot; 143,360 B</i></span>
-          </span>
-        </button>
-        <button class="disk" id="ssddemo" type="button" draggable="true">
-          <span class="caddy">
-            <span class="grip"></span>
-            <span class="flabel"><b>DEMO SSD</b><i>Hot-plug SSD &middot; 614,400 B/s</i></span>
-          </span>
-        </button>
-        <label class="disk filebtn-disk" for="diskfile">
-          <span class="floppy">
-            <span class="shutter"></span>
-            <span class="flabel"><b>YOUR DISK&hellip;</b><i>Pick a file &middot; boots the focused machine</i></span>
-          </span>
-        </label>
-        <input type="file" id="diskfile">
-        <label class="disk filebtn-disk" for="romfile">
-          <span class="floppy">
-            <span class="shutter"></span>
-            <span class="flabel"><b>IMPORT ROM&hellip;</b><i>Your firmware &middot; focused machine</i></span>
-          </span>
-        </label>
-        <input type="file" id="romfile">
-      </div>
-      <div class="lib-head">MACHINE CONSOLE</div>
-      <div class="console-btns">
-        <button id="reset" type="button">RESET ALL</button>
-        <button id="restore" type="button">RESTORE PHEXT, INC. ROM</button>
-        <button id="kbdtoggle" type="button">KEYBOARD</button>
-      </div>
-      <div class="lib-note">Drag a disk onto a machine&rsquo;s drive &mdash; the floppy slot takes any disk, the SSD caddy takes Bux-standard images and boots them at SSD speed. Or click a disk to boot the focused machine.</div>
-    </aside>
-    <main class="lab">
-      <div class="grid" id="grid"></div>
-      <div class="kbd" id="kbd" aria-label="On-screen keyboard"></div>
-      <div class="status" id="status">Booting&hellip;</div>
-    </main>
+  <div class="monitor">
+    <div id="stage"></div>
+    <div class="glass"></div>
   </div>
-</div>
-
-<footer>
-  <div>Machines boot the <b>Phext, Inc. ROM</b> by default &mdash; our clean-room monitor.
-  Import brings your own ROM for the focused machine; it boots top-aligned, vector at its top.</div>
-  <div class="cmds">MONITOR: HELP &middot; CLS &middot; RUN XXXX &middot; XXXX (examine 16 bytes) &middot; XXXX: BB BB (deposit) &middot; click a pane to focus the keyboard &middot; double-click a monitor to full-screen it</div>
-  <div>Copyright &copy; 2026 Phext, Inc. &middot; MIT</div>
-</footer>
-
-<script src="ultima.js"></script>
+  <div id="status">Booting the launch machine&hellip;</div>
+  <a id="enterlink" href="lab.html">ENTER THE LAB &rarr;</a>
+  <footer>
+    Phext, Inc. &middot; Ultima &mdash; the computer lab of 1977a<br>
+    Every machine remembers every moment. Nothing is ever lost.
+  </footer>
+  <script src="front.js"></script>
 </body>
 </html>
