@@ -12,10 +12,10 @@
   {
    "station": 2,
    "node": "ashfall-haven",
-   "hosted_by": "ashfall-haven",
-   "host_ip": "100.102.119.123",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
    "port": 19771,
-   "note": "self"
+   "note": "node answers ping + ssh banner but sessions stall after key accept; hub hosts organically"
   },
   {
    "station": 3,
@@ -68,10 +68,10 @@
   {
    "station": 9,
    "node": "logos-prime",
-   "hosted_by": "logos-prime",
-   "host_ip": "100.107.204.62",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
    "port": 19778,
-   "note": "self"
+   "note": "box installed on node but its API did not answer; hub hosts organically"
   },
   {
    "station": 10,
@@ -116,18 +116,18 @@
   {
    "station": 15,
    "node": "scroll-central",
-   "hosted_by": "scroll-central",
-   "host_ip": "100.69.30.79",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
    "port": 19784,
-   "note": "self"
+   "note": "ssh from the hub failed twice; hub hosts organically"
   },
   {
    "station": 16,
    "node": "west-lincoln",
-   "hosted_by": "west-lincoln",
-   "host_ip": "100.80.198.30",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
    "port": 19785,
-   "note": "self"
+   "note": "ssh from the hub failed twice; hub hosts organically"
   },
   {
    "station": 17,
