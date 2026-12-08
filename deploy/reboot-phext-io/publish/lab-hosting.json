@@ -1,0 +1,205 @@
+{
+ "lab": "ultima-1.0",
+ "stations": [
+  {
+   "station": 1,
+   "node": "aletheia-core",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
+   "port": 19770,
+   "note": "self"
+  },
+  {
+   "station": 2,
+   "node": "ashfall-haven",
+   "hosted_by": "ashfall-haven",
+   "host_ip": "100.102.119.123",
+   "port": 19771,
+   "note": "self"
+  },
+  {
+   "station": 3,
+   "node": "best-willow",
+   "hosted_by": "best-willow",
+   "host_ip": "100.107.167.84",
+   "port": 19772,
+   "note": "self"
+  },
+  {
+   "station": 4,
+   "node": "elven-path",
+   "hosted_by": "elven-path",
+   "host_ip": "100.120.211.72",
+   "port": 19773,
+   "note": "self"
+  },
+  {
+   "station": 5,
+   "node": "halycon-vector",
+   "hosted_by": "halycon-vector",
+   "host_ip": "100.127.194.115",
+   "port": 19774,
+   "note": "self"
+  },
+  {
+   "station": 6,
+   "node": "jacked-kite",
+   "hosted_by": "jacked-kite",
+   "host_ip": "100.82.52.27",
+   "port": 19775,
+   "note": "self"
+  },
+  {
+   "station": 7,
+   "node": "kaleidoscope-one",
+   "hosted_by": "kaleidoscope-one",
+   "host_ip": "100.90.192.78",
+   "port": 19776,
+   "note": "self"
+  },
+  {
+   "station": 8,
+   "node": "lighthouse-omen",
+   "hosted_by": "lighthouse-omen",
+   "host_ip": "100.112.181.52",
+   "port": 19777,
+   "note": "self"
+  },
+  {
+   "station": 9,
+   "node": "logos-prime",
+   "hosted_by": "logos-prime",
+   "host_ip": "100.107.204.62",
+   "port": 19778,
+   "note": "self"
+  },
+  {
+   "station": 10,
+   "node": "moon-beam",
+   "hosted_by": "moon-beam",
+   "host_ip": "100.115.80.55",
+   "port": 19779,
+   "note": "self"
+  },
+  {
+   "station": 11,
+   "node": "ni-knight",
+   "hosted_by": "ni-knight",
+   "host_ip": "100.93.140.59",
+   "port": 19780,
+   "note": "self"
+  },
+  {
+   "station": 12,
+   "node": "plain-view",
+   "hosted_by": "plain-view",
+   "host_ip": "100.71.109.124",
+   "port": 19781,
+   "note": "self"
+  },
+  {
+   "station": 13,
+   "node": "quacked-hill",
+   "hosted_by": "quacked-hill",
+   "host_ip": "100.109.77.116",
+   "port": 19782,
+   "note": "self"
+  },
+  {
+   "station": 14,
+   "node": "rock-mountain",
+   "hosted_by": "rock-mountain",
+   "host_ip": "100.69.163.95",
+   "port": 19783,
+   "note": "self"
+  },
+  {
+   "station": 15,
+   "node": "scroll-central",
+   "hosted_by": "scroll-central",
+   "host_ip": "100.69.30.79",
+   "port": 19784,
+   "note": "self"
+  },
+  {
+   "station": 16,
+   "node": "west-lincoln",
+   "hosted_by": "west-lincoln",
+   "host_ip": "100.80.198.30",
+   "port": 19785,
+   "note": "self"
+  },
+  {
+   "station": 17,
+   "node": "uncanny-valley",
+   "hosted_by": "uncanny-valley",
+   "host_ip": "100.103.106.5",
+   "port": 19786,
+   "note": "self"
+  },
+  {
+   "station": 18,
+   "node": "aurora-continuum",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
+   "port": 19787,
+   "note": "node offline at inventory; hub hosts organically"
+  },
+  {
+   "station": 19,
+   "node": "delta-wood",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
+   "port": 19788,
+   "note": "node offline at inventory; hub hosts organically"
+  },
+  {
+   "station": 20,
+   "node": "free-fall",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
+   "port": 19789,
+   "note": "node offline at inventory; hub hosts organically"
+  },
+  {
+   "station": 21,
+   "node": "great-white",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
+   "port": 19790,
+   "note": "node offline at inventory; hub hosts organically"
+  },
+  {
+   "station": 22,
+   "node": "grok-box",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
+   "port": 19791,
+   "note": "node offline at inventory; hub hosts organically"
+  },
+  {
+   "station": 23,
+   "node": "orchid-flow",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
+   "port": 19792,
+   "note": "node offline at inventory; hub hosts organically"
+  },
+  {
+   "station": 24,
+   "node": "phext",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
+   "port": 19793,
+   "note": "node offline at inventory; hub hosts organically"
+  },
+  {
+   "station": 25,
+   "node": "yeet-max",
+   "hosted_by": "aletheia-core",
+   "host_ip": "100.88.154.1",
+   "port": 19794,
+   "note": "node offline at inventory; hub hosts organically"
+  }
+ ]
+}
