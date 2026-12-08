@@ -8,6 +8,12 @@
 // room.js, behind stub DOM/fetch, builds 25 stations
 // from the real roster + hosting tables and renders
 // frames without a single reachable box.
+// Part B2 gates Room v2 (Will's played findings,
+// 2026-12-07): exactly five light fixtures per
+// station, every plug inside a fixture's light
+// radius, the all-machines-off frame clearing a
+// brightness floor v1 could not, and the desk lamp
+// toggling through the crosshair + E path.
 // Exits nonzero on failure.
 //
 // Usage: node scripts/verify-room.mjs
@@ -202,7 +208,7 @@ const documentStub = {
     if (tag === 'canvas') { const c = new CanvasEl(); createdCanvases.push(c); return c; }
     return new El(tag);
   },
-  addEventListener() {},
+  addEventListener(t, fn) { (documentStub._docListeners[t] ||= []).push(fn); },
   _docListeners: {},
 };
 for (const id of ['stage', 'status', 'prompt', 'stationlist']) byId[id] = new El('div');
@@ -241,5 +247,96 @@ const view = createdCanvases[0];
 if (!view || !view._ctx.lastImage) fail('room never rendered a frame');
 console.log('room contract: 25 stations built, list rendered, raycaster frames clean with all boxes dark');
 
-console.log('PASS: box server contract (power chain, blind run, yank, stream, restore) + room contract (25 stations)');
+// ===========================================================================
+// Part B2 — Room v2: five lights per station, a room you can
+// work in with every machine off.
+// v1 all-off means, measured through this same harness:
+// spawn view 10.15, at a desk 4.00. The v2 floors below are
+// set at roughly twice v1; the tuned build measures ~24.4
+// and ~12.0.
+
+const FLOOR_SPAWN = 20, FLOOR_DESK = 10;
+function frameMean() {
+  const img = view._ctx.lastImage;
+  let s = 0;
+  for (let o = 0; o < img.data.length; o += 4) s += (img.data[o] + img.data[o + 1] + img.data[o + 2]) / 3;
+  return s / (img.data.length / 4);
+}
+function pump(n) {
+  for (let i = 0; i < n; i++) {
+    const cb = pendingFrame; pendingFrame = null;
+    if (!cb) break;
+    ts += 16; cb(ts);
+  }
+}
+
+// fixture census: exactly five lights per station
+if (!Array.isArray(room.fixtures)) fail('room exposes no fixtures list');
+if (room.fixtures.length !== 125) fail('fixtures: got ' + room.fixtures.length + ', want 125 (5 per station x 25)');
+const KINDS = ['ceiling', 'lamp', 'led', 'phosphor', 'sconce'];
+for (let i = 0; i < 25; i++) {
+  const kinds = room.fixtures.filter((f) => f.station === i).map((f) => f.kind).sort();
+  if (JSON.stringify(kinds) !== JSON.stringify([...KINDS].sort())) {
+    fail('station ' + i + ' fixture kinds: ' + kinds.join(','));
+  }
+}
+console.log('fixtures: exactly 5 per station x 25 (ceiling, desk lamp, phosphor, power LED, under-shelf strip)');
+
+// every plug inside some fixture's light radius of its own
+// station, and lit there in the baked grid
+const SERVER_FIELDS = ['power_cable', 'video_cable', 'box_switch', 'monitor_switch'];
+let plugsChecked = 0;
+for (const b of room.interactables) {
+  if (!SERVER_FIELDS.includes(b.field)) continue;
+  plugsChecked++;
+  const px = (b.x0 + b.x1) / 2, pz = (b.z0 + b.z1) / 2;
+  const inRadius = room.fixtures.some((f) => f.station === b.station &&
+    Math.hypot(px - f.x, pz - f.z) < f.radius);
+  if (!inRadius) fail('plug ' + b.field + ' at station ' + b.station + ' is outside every fixture radius');
+  const L = room.lightAt(px, pz);
+  if (L[0] + L[1] + L[2] <= 0.05) fail('plug ' + b.field + ' at station ' + b.station + ' sits in baked darkness: ' + L.join(','));
+}
+if (plugsChecked !== 100) fail('expected 100 server plugs, checked ' + plugsChecked);
+console.log('plugs: all 100 inside a fixture radius of their station and lit in the baked grid');
+
+// brightness with every machine off, lamps on
+const meanSpawn = frameMean();
+if (!(meanSpawn >= FLOOR_SPAWN)) fail(`all-off spawn-view mean ${meanSpawn.toFixed(2)} < floor ${FLOOR_SPAWN} (v1: 10.15)`);
+const st13 = room.stations[12];
+room.cam.x = st13.cx; room.cam.z = st13.cz - 1.7; room.cam.yaw = 0;
+pump(10);
+const meanDesk = frameMean();
+if (!(meanDesk >= FLOOR_DESK)) fail(`all-off at-desk mean ${meanDesk.toFixed(2)} < floor ${FLOOR_DESK} (v1: 4.00)`);
+console.log(`brightness, all machines off: spawn view ${meanSpawn.toFixed(2)} (v1 10.15, floor ${FLOOR_SPAWN}), at desk ${meanDesk.toFixed(2)} (v1 4.00, floor ${FLOOR_DESK})`);
+
+// the lamps carry real weight in the light model
+for (const s of room.stations) s.lamp = false;
+pump(5);
+const meanNoLamps = frameMean();
+for (const s of room.stations) s.lamp = true;
+pump(5);
+if (!(meanNoLamps < meanDesk - 1)) fail(`lamps-off mean ${meanNoLamps.toFixed(2)} not meaningfully below lamps-on ${meanDesk.toFixed(2)}`);
+console.log(`lamps carry weight: at-desk mean with all lamps off ${meanNoLamps.toFixed(2)} vs on ${meanDesk.toFixed(2)}`);
+
+// the desk lamp toggles through the same interactable path
+// as the plugs: crosshair + E
+const st0 = room.stations[0];
+const lampBox = room.interactables.find((b) => b.station === 0 && b.field === 'lamp');
+if (!lampBox) fail('station 0 has no lamp interactable');
+room.cam.x = (lampBox.x0 + lampBox.x1) / 2;
+room.cam.z = (lampBox.z0 + lampBox.z1) / 2 - 1.5;
+room.cam.yaw = 0;
+const keyE = (type) => {
+  for (const fn of documentStub._docListeners[type] || []) fn({ code: 'KeyE', key: 'e' });
+};
+if (st0.lamp !== true) fail('desk lamps must default ON');
+keyE('keydown'); keyE('keyup');
+if (st0.lamp !== false) fail('E at the lamp head did not turn station 0 lamp off');
+pump(5);
+keyE('keydown'); keyE('keyup');
+if (st0.lamp !== true) fail('E at the lamp head did not turn station 0 lamp back on');
+pump(5);
+console.log('desk lamp: toggles off and on through the crosshair + E interactable path');
+
+console.log('PASS: box server contract (power chain, blind run, yank, stream, restore) + room contract (25 stations) + room v2 (5 lights/station, brightness floors, lamp path)');
 process.exit(0);
