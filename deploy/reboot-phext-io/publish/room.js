@@ -17,6 +17,14 @@
 // chair and a shelf hutch at every desk, wall shelving,
 // a clock, a whiteboard, posters, plants, a rug.
 //
+// Room v3 (Will's rulings, 2026-12-07): the library in
+// prominent view on the north wall — Knuth, Kurzweil,
+// Asimov, and the reading list as named spines under a
+// drawn title board; Grady's library wing off the east
+// wall, opened by an unlock that is hospitality, not
+// access control; and a working 1978 calculator on the
+// side table by the door.
+//
 // Plain JS, no dependencies. Copyright (c) 2026
 // Phext, Inc. MIT license.
 
@@ -59,7 +67,107 @@ function addFixture(station, kind, x, y, z, radius, color, intensity) {
   return f;
 }
 
-function buildRoom(roster) {
+// ---------------------------------------------------------------------------
+// Room v3 — the library, Grady's wing, and the 1978
+// calculator (Will's rulings, 2026-12-07): "make sure
+// Knuth, Kurzweil, Asimov, and every book on the reading
+// list are in prominent view"; "add an unlock for grady
+// if he ever visits - it opens his library wing";
+// "Include a 1978 calculator".
+//
+// Drawn surfaces: boards and the calculator's face are
+// textures painted with the house 6x7 font (bux's
+// src/textfont.rs, codes $20-$5F, bit 5 = leftmost
+// pixel) and sampled by the raycaster the way the
+// phosphor screens are — a surface mechanism, extended
+// from bars and blocks to real letterforms.
+
+const FONT6X7 = [[0,0,0,0,0,0,0],[8,8,8,8,8,0,8],[20,20,20,0,0,0,0],[20,20,63,20,20,63,20],[8,31,42,30,21,62,8],[49,50,2,4,8,19,17],[24,36,40,16,42,36,26],[8,8,16,0,0,0,0],[2,4,8,8,8,4,2],[16,8,4,4,4,8,16],[0,42,28,62,28,42,0],[0,8,8,63,8,8,0],[0,0,0,0,8,8,16],[0,0,0,63,0,0,0],[0,0,0,0,0,0,8],[1,2,2,4,8,8,16],[30,33,33,33,33,33,30],[8,24,8,8,8,8,28],[30,33,1,2,4,8,63],[30,33,1,14,1,33,30],[2,6,10,18,63,2,2],[63,32,62,1,1,33,30],[30,32,32,62,33,33,30],[63,1,2,2,4,4,4],[30,33,33,30,33,33,30],[30,33,33,31,1,1,30],[0,8,8,0,0,8,8],[0,8,8,0,0,8,16],[2,4,8,16,8,4,2],[0,0,63,0,63,0,0],[16,8,4,2,4,8,16],[30,33,1,2,4,0,4],[30,33,46,42,40,33,30],[30,33,33,63,33,33,33],[62,33,33,62,33,33,62],[30,32,32,32,32,32,30],[60,34,34,34,34,34,60],[63,32,32,62,32,32,63],[63,32,32,62,32,32,32],[30,32,32,46,34,34,28],[33,33,33,63,33,33,33],[28,8,8,8,8,8,28],[7,1,1,1,1,33,18],[33,34,36,56,36,34,33],[32,32,32,32,32,32,63],[33,51,42,42,33,33,33],[33,33,49,41,37,35,33],[30,33,33,33,33,33,30],[62,33,33,62,32,32,32],[30,33,33,33,41,36,26],[62,33,33,62,40,36,34],[31,32,32,30,1,1,62],[63,8,8,8,8,8,8],[33,33,33,33,33,33,30],[33,33,33,33,33,18,12],[33,33,33,42,42,51,33],[33,18,12,12,18,18,33],[33,18,18,12,8,8,8],[63,1,2,4,8,16,63],[15,8,8,8,8,8,15],[16,8,8,4,2,2,1],[60,4,4,4,4,4,60],[8,20,0,0,0,0,0],[0,0,0,0,0,0,63]];
+
+function makeTex(w, h) { return { w, h, data: new Uint8Array(w * h * 3) }; }
+
+function texFill(tex, x0, y0, x1, y1, rgb) {
+  x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0);
+  x1 = Math.min(tex.w, x1 | 0); y1 = Math.min(tex.h, y1 | 0);
+  for (let y = y0; y < y1; y++) {
+    let o = (y * tex.w + x0) * 3;
+    for (let x = x0; x < x1; x++) {
+      tex.data[o] = rgb[0]; tex.data[o + 1] = rgb[1]; tex.data[o + 2] = rgb[2];
+      o += 3;
+    }
+  }
+}
+
+// Draws uppercase text (the font carries $20-$5F);
+// returns the width drawn. Advance is 7*scale.
+function texText(tex, x, y, text, scale, rgb) {
+  let cx = x;
+  for (const ch0 of String(text)) {
+    let code = ch0.toUpperCase().charCodeAt(0) - 0x20;
+    if (code < 0 || code > 63) code = 0;
+    const glyph = FONT6X7[code];
+    for (let r = 0; r < 7; r++) {
+      for (let c = 0; c < 6; c++) {
+        if ((glyph[r] >> (5 - c)) & 1) {
+          texFill(tex, cx + c * scale, y + r * scale, cx + (c + 1) * scale, y + (r + 1) * scale, rgb);
+        }
+      }
+    }
+    cx += 7 * scale;
+  }
+  return cx - x;
+}
+
+function libraryBoardTexture() {
+  const tex = makeTex(1024, 200);
+  texFill(tex, 0, 0, 1024, 200, [233, 226, 209]);
+  texFill(tex, 0, 0, 1024, 8, [150, 60, 40]);
+  texFill(tex, 0, 192, 1024, 200, [150, 60, 40]);
+  const ink = [32, 27, 22], accent = [178, 84, 30];
+  const tw = 'THE LIBRARY'.length * 7 * 4;
+  texText(tex, (1024 - tw) / 2, 16, 'THE LIBRARY', 4, ink);
+  texFill(tex, 48, 56, 976, 60, accent);
+  texText(tex, 48, 72, 'KNUTH - THE ART OF COMPUTER PROGRAMMING', 3, ink);
+  texText(tex, 48, 106, 'KURZWEIL - THE SINGULARITY IS NEAR+NEARER', 3, ink);
+  texText(tex, 48, 140, 'ASIMOV - FOUNDATION TRILOGY - I, ROBOT', 3, ink);
+  texText(tex, 48, 174 - 6, 'PLUS THE READING LIST - 19 BOOKS BELOW', 3, accent);
+  return tex;
+}
+
+function wingBoardTexture() {
+  const tex = makeTex(512, 128);
+  texFill(tex, 0, 0, 512, 128, [233, 226, 209]);
+  texFill(tex, 0, 0, 512, 6, [150, 60, 40]);
+  texFill(tex, 0, 122, 512, 128, [150, 60, 40]);
+  const ink = [32, 27, 22], accent = [178, 84, 30];
+  let tw = 'THE LIBRARY WING'.length * 7 * 3;
+  texText(tex, (512 - tw) / 2, 20, 'THE LIBRARY WING', 3, ink);
+  tw = 'IT OPENS FOR GRADY'.length * 7 * 3;
+  texText(tex, (512 - tw) / 2, 66, 'IT OPENS FOR GRADY', 3, accent);
+  return tex;
+}
+
+// --- shared v3 state -------------------------------------------------------
+
+let libraryBooks = [];   // books.json entries, in file order
+let unlocks = {};        // unlocks.json: name -> {opens, note}
+// Unlocks are hospitality, not access control: a name
+// in unlocks.json is a standing invitation, and the
+// room simply keeps its promises. There is no auth
+// here and none is implied — anyone may arrive under
+// any name; the wing opens for the name, as a host
+// would open a door for an expected guest.
+const wing = { doorOpen: false, lightsOn: false, unlocked: false, welcomed: false, guest: 'guest', guestName: 'guest' };
+let doorBox = null, doorT = 0;
+const DOOR_Z0 = 7.6, DOOR_Z1 = 8.8;
+const wingLights = [
+  { x: 12.9, y: 3.1, z: 8.3, radius: 4.6, color: [1.0, 0.95, 0.85], intensity: 0.9 },
+  { x: 13.76, y: 1.1, z: 9.4, radius: 2.6, color: [1.0, 0.85, 0.58], intensity: 0.8 },
+];
+let calcTex = null;
+
+
+function buildRoom(roster, booksData) {
   boxes = [];
   interactables = [];
   fixtures = [];
@@ -67,8 +175,15 @@ function buildRoom(roster) {
   addBox(boxes, -10.2, 0, -4.6, 10.2, 3.2, -4.3, 'wall', -1, [26, 20, 15]);
   addBox(boxes, -10.2, 0, 19.4, 10.2, 3.2, 19.7, 'wall', -1, [26, 20, 15]);
   addBox(boxes, -10.2, 0, -4.6, -9.9, 3.2, 19.7, 'wall', -1, [22, 17, 13]);
-  addBox(boxes, 9.9, 0, -4.6, 10.2, 3.2, 19.7, 'wall', -1, [22, 17, 13]);
+  // the east wall leaves a doorway at z 7.6..8.8 —
+  // Grady's library wing lies beyond it
+  addBox(boxes, 9.9, 0, -4.6, 10.2, 3.2, 7.6, 'wall', -1, [22, 17, 13]);
+  addBox(boxes, 9.9, 0, 8.8, 10.2, 3.2, 19.7, 'wall', -1, [22, 17, 13]);
+  addBox(boxes, 9.9, 2.1, 7.6, 10.2, 3.2, 8.8, 'door', -1, [22, 17, 13]);
   buildRoomFurniture();
+  buildLibrary(booksData);
+  buildWing();
+  buildCalculator();
   const bookCols = [[150, 60, 50], [60, 110, 160], [70, 140, 80], [190, 150, 60], [130, 90, 160]];
   roster.forEach((r, i) => {
     const col = i % 5, row = (i / 5) | 0;
@@ -159,20 +274,22 @@ function buildRoomFurniture() {
     addBox(boxes, -9.86, 1.75, z0 + 3.2, -9.58, 2.05, z0 + 3.9, 'storage', -1, [120, 104, 84]);
   }
   // wall clock on the north wall, hands at ten past ten
-  addBox(boxes, -0.45, 2.15, 19.28, 0.45, 2.95, 19.4, 'clock', -1, [228, 224, 208]);
-  addBox(boxes, -0.03, 2.52, 19.24, 0.03, 2.88, 19.28, 'clockhand', -1, [28, 26, 24]);
-  addBox(boxes, 0.0, 2.5, 19.24, 0.3, 2.56, 19.28, 'clockhand', -1, [28, 26, 24]);
+  addBox(boxes, -0.45, 2.15, -4.48, 0.45, 2.95, -4.38, 'clock', -1, [228, 224, 208]);
+  addBox(boxes, -0.03, 2.52, -4.38, 0.03, 2.88, -4.34, 'clockhand', -1, [28, 26, 24]);
+  addBox(boxes, 0.0, 2.5, -4.38, 0.3, 2.56, -4.34, 'clockhand', -1, [28, 26, 24]);
   // sign bars beside the clock
   const signCols = [[255, 150, 50], [255, 120, 40], [255, 170, 70], [255, 140, 45], [255, 110, 35], [255, 160, 60]];
   for (let k = 0; k < 6; k++) {
-    addBox(boxes, -3.3 + k * 1.1, 2.62, 19.3, -2.5 + k * 1.1, 2.9, 19.4, 'sign', -1, signCols[k]);
+    addBox(boxes, -3.3 + k * 1.1, 2.62, -4.48, -2.5 + k * 1.1, 2.9, -4.38, 'sign', -1, signCols[k]);
   }
   // whiteboard on the east wall, with writing and a tray
-  addBox(boxes, 9.82, 1.0, 6.5, 9.9, 2.2, 9.5, 'whiteboard', -1, [222, 226, 222]);
-  addBox(boxes, 9.79, 1.86, 7.0, 9.82, 1.92, 9.0, 'writing', -1, [60, 90, 160]);
-  addBox(boxes, 9.79, 1.62, 7.0, 9.82, 1.68, 8.4, 'writing', -1, [180, 60, 50]);
-  addBox(boxes, 9.79, 1.38, 7.0, 9.82, 1.44, 8.8, 'writing', -1, [60, 90, 160]);
-  addBox(boxes, 9.8, 0.94, 6.5, 9.9, 1.0, 9.5, 'shelf', -1, [120, 116, 110]);
+  // (moved north in v3: the wing doorway took the
+  // wall at z 7.6..8.8, where the board used to hang)
+  addBox(boxes, 9.82, 1.0, 12.5, 9.9, 2.2, 15.5, 'whiteboard', -1, [222, 226, 222]);
+  addBox(boxes, 9.79, 1.86, 13.0, 9.82, 1.92, 15.0, 'writing', -1, [60, 90, 160]);
+  addBox(boxes, 9.79, 1.62, 13.0, 9.82, 1.68, 14.4, 'writing', -1, [180, 60, 50]);
+  addBox(boxes, 9.79, 1.38, 13.0, 9.82, 1.44, 14.8, 'writing', -1, [60, 90, 160]);
+  addBox(boxes, 9.8, 0.94, 12.5, 9.9, 1.0, 15.5, 'shelf', -1, [120, 116, 110]);
   // posters on the west wall
   addBox(boxes, -9.9, 1.25, -3.4, -9.84, 2.35, -1.9, 'poster', -1, [150, 60, 140]);
   addBox(boxes, -9.9, 1.55, -3.1, -9.83, 1.75, -2.2, 'poster', -1, [240, 200, 90]);
@@ -199,7 +316,7 @@ function buildRoomFurniture() {
 // the renderer's desk term, as in v1.
 
 const GRID_X0 = -10.2, GRID_Z0 = -4.6, GRID_CELL = 0.3;
-const GRID_NX = 68, GRID_NZ = 81;
+const GRID_NX = 87, GRID_NZ = 81;
 let lightGrid = new Float32Array(GRID_NX * GRID_NZ * 3);
 let lightSig = null;
 
@@ -218,7 +335,7 @@ function stationLedLit(st) {
 function lightSignature() {
   let s = '';
   for (const st of stations) s += (st.lamp ? '1' : '0') + (stationLedLit(st) ? '1' : '0');
-  return s;
+  return s + (wing.lightsOn ? 'W' : '-');
 }
 
 function buildLightGrid() {
@@ -254,6 +371,26 @@ function buildLightGrid() {
       lightGrid[o] = Math.min(1.5, r);
       lightGrid[o + 1] = Math.min(1.5, g);
       lightGrid[o + 2] = Math.min(1.5, b);
+    }
+  }
+  if (wing.lightsOn) {
+    for (const f of wingLights) {
+      const gx0 = Math.max(0, ((f.x - f.radius - GRID_X0) / GRID_CELL) | 0);
+      const gx1 = Math.min(GRID_NX - 1, ((f.x + f.radius - GRID_X0) / GRID_CELL) | 0);
+      const gz0 = Math.max(0, ((f.z - f.radius - GRID_Z0) / GRID_CELL) | 0);
+      const gz1 = Math.min(GRID_NZ - 1, ((f.z + f.radius - GRID_Z0) / GRID_CELL) | 0);
+      for (let gz = gz0; gz <= gz1; gz++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const x = GRID_X0 + (gx + 0.5) * GRID_CELL;
+          const z = GRID_Z0 + (gz + 0.5) * GRID_CELL;
+          const v = fixtureLight(f, x, z);
+          if (v <= 0) continue;
+          const o = (gz * GRID_NX + gx) * 3;
+          lightGrid[o] = Math.min(1.5, lightGrid[o] + v * f.color[0]);
+          lightGrid[o + 1] = Math.min(1.5, lightGrid[o + 1] + v * f.color[1]);
+          lightGrid[o + 2] = Math.min(1.5, lightGrid[o + 2] + v * f.color[2]);
+        }
+      }
     }
   }
   lightSig = lightSignature();
@@ -303,6 +440,283 @@ function castRay(dx, dz, maxT) {
     }
   }
   return best;
+}
+
+
+// ---------------------------------------------------------------------------
+// Room v3 construction: the library on the north wall,
+// Grady's wing off the east wall, the 1978 calculator
+// on the side table by the door.
+
+function buildLibrary(booksData) {
+  libraryBooks = booksData || [];
+  const caseCol = [58, 42, 30], boardCol = [84, 62, 40];
+  // the case: back panel, sides, top, a cabinet base,
+  // four shelf boards — against the north wall, facing
+  // the door, so it is in the first view on entry
+  addBox(boxes, -6.5, 0, 19.30, 6.5, 2.34, 19.38, 'bookcase', -1, [46, 34, 24]);
+  addBox(boxes, -6.5, 0, 19.04, -6.42, 2.34, 19.38, 'bookcase', -1, caseCol);
+  addBox(boxes, 6.42, 0, 19.04, 6.5, 2.34, 19.38, 'bookcase', -1, caseCol);
+  addBox(boxes, -6.5, 2.26, 19.04, 6.5, 2.34, 19.38, 'bookcase', -1, caseCol);
+  addBox(boxes, -6.42, 0, 19.06, 6.42, 0.50, 19.14, 'bookcase', -1, caseCol);
+  const shelfTop = [0.55, 1.05, 1.55, 2.05];
+  for (const top of shelfTop) {
+    addBox(boxes, -6.42, top - 0.05, 19.04, 6.42, top, 19.38, 'bookcase', -1, boardCol);
+  }
+  // the books themselves: one spine box per entry,
+  // colored from the data, each row's run centered
+  const rows = [[], [], [], []];
+  libraryBooks.forEach((e, idx) => { e._idx = idx; rows[Math.min(3, Math.max(0, e.row || 0))].push(e); });
+  rows.forEach((rowBooks, r) => {
+    const widths = rowBooks.map((e) => e.width || (0.05 + (e.title.length % 5) * 0.008));
+    const total = widths.reduce((a, w) => a + w + 0.025, 0);
+    let x = -total / 2;
+    rowBooks.forEach((e, k) => {
+      const w = widths[k];
+      const h = 0.38 + ((e._idx * 7) % 3) * 0.02;
+      const b = addBox(boxes, x, shelfTop[r], 19.10, x + w, shelfTop[r] + h, 19.30, 'book', -1, e.color);
+      b.lib = e._idx;
+      x += w + 0.025;
+    });
+  });
+  // the title board above the case, a shade proud of
+  // the back panel so aiming at it reads the board
+  const tb = addBox(boxes, -3.3, 2.42, 19.26, 3.3, 3.06, 19.34, 'board', -1, [233, 226, 209]);
+  tb.tex = libraryBoardTexture();
+  tb.uMode = 'x';
+}
+
+function wingBookRun(axis, fixed, from, to, baseY, seed) {
+  // a run of generic spines along a wing wall.
+  // axis 'x': books march along x at fixed z (a north/
+  // south case); axis 'z': along z at fixed x (east).
+  const cols = [[150, 60, 50], [60, 110, 160], [70, 140, 80], [190, 150, 60], [130, 90, 160], [200, 200, 190]];
+  let p = from;
+  let k = 0;
+  while (p < to - 0.1) {
+    const w = 0.05 + ((seed + k * 7) % 4) * 0.012;
+    const h = 0.3 + ((seed + k * 5) % 5) * 0.03;
+    if (axis === 'x') addBox(boxes, p, baseY, fixed, p + w, baseY + h, fixed + 0.18, 'book', -1, cols[(seed + k) % 6]);
+    else addBox(boxes, fixed, baseY, p, fixed + 0.18, baseY + h, p + w, 'book', -1, cols[(seed + k) % 6]);
+    p += w + 0.025;
+    k++;
+  }
+}
+
+function buildWing() {
+  const wallC = [26, 20, 15], wallC2 = [22, 17, 13];
+  // the wing's own walls (the east wall of the lab is
+  // split in buildRoom to leave the doorway)
+  addBox(boxes, 10.2, 0, 11.4, 15.7, 3.2, 11.7, 'wall', -1, wallC);
+  addBox(boxes, 10.2, 0, 5.1, 15.7, 3.2, 5.4, 'wall', -1, wallC);
+  addBox(boxes, 15.4, 0, 5.1, 15.7, 3.2, 11.7, 'wall', -1, wallC2);
+  // the door: closed it fills the doorway; open it
+  // slides into the wall pocket beside it
+  doorBox = addBox(boxes, 9.9, 0, DOOR_Z0, 10.2, 2.1, DOOR_Z1, 'door', -1, [122, 86, 52]);
+  doorT = 0;
+  // the wing's name board, on the wall beside the door
+  // (not above it — the caster is y-blind, and a board
+  // over the doorway would shadow the door itself)
+  const nb = addBox(boxes, 9.82, 2.2, 9.5, 9.9, 2.78, 11.2, 'board', -1, [233, 226, 209]);
+  nb.tex = wingBoardTexture();
+  nb.uMode = 'zflip';
+  // book-lined: cases on the north, south, east walls
+  const caseCol = [58, 42, 30], boardCol = [84, 62, 40];
+  addBox(boxes, 10.6, 0, 11.30, 15.0, 2.2, 11.38, 'bookcase', -1, caseCol);
+  addBox(boxes, 10.6, 0, 5.42, 15.0, 2.2, 5.50, 'bookcase', -1, caseCol);
+  addBox(boxes, 15.30, 0, 6.0, 15.38, 2.2, 10.8, 'bookcase', -1, caseCol);
+  for (const top of [0.6, 1.15, 1.7]) {
+    addBox(boxes, 10.6, top - 0.05, 11.06, 15.0, top, 11.38, 'bookcase', -1, boardCol);
+    addBox(boxes, 10.6, top - 0.05, 5.42, 15.0, top, 5.74, 'bookcase', -1, boardCol);
+    wingBookRun('x', 11.12, 10.8, 14.8, top, (top * 10) | 0);
+    wingBookRun('x', 5.50, 10.8, 14.8, top, ((top * 10) | 0) + 3);
+  }
+  for (const top of [0.6, 1.15, 1.7]) {
+    addBox(boxes, 15.06, top - 0.05, 6.0, 15.38, top, 10.8, 'bookcase', -1, boardCol);
+    wingBookRun('z', 15.12, 6.2, 10.6, top, ((top * 10) | 0) + 6);
+  }
+  // a desk and a reading chair in the middle of the wing
+  addBox(boxes, 12.4, 0, 8.7, 14.0, 0.74, 9.7, 'desk', -1, [74, 54, 34]);
+  addBox(boxes, 12.9, 0.44, 7.78, 13.5, 0.49, 8.22, 'chair', -1, [110, 52, 46]);
+  addBox(boxes, 12.9, 0.49, 7.70, 13.5, 1.04, 7.78, 'chair', -1, [96, 46, 40]);
+  addBox(boxes, 13.15, 0, 7.95, 13.25, 0.44, 8.05, 'chair', -1, [36, 32, 28]);
+  // the wing's lights: a ceiling panel and a desk lamp,
+  // dark until the wing is opened for its guest
+  addBox(boxes, 12.2, 3.06, 7.6, 13.6, 3.18, 9.0, 'wingfixture', -1, [255, 244, 214], 'wing');
+  addBox(boxes, 13.68, 0.74, 9.32, 13.84, 0.78, 9.48, 'lampbody', -1, [40, 36, 32]);
+  addBox(boxes, 13.70, 1.0, 9.30, 13.86, 1.12, 9.50, 'wingfixture', -1, [255, 190, 90], 'wing');
+}
+
+// --- guests and the wing door ----------------------------------------------
+
+function detectGuest() {
+  try {
+    const q = new URLSearchParams(location.search).get('guest');
+    if (q) return q;
+  } catch (e) {}
+  try {
+    const s = localStorage.getItem('ultima-guest');
+    if (s) return s;
+  } catch (e) {}
+  return 'guest';
+}
+
+function applyGuest(name) {
+  const raw = String(name || 'guest');
+  wing.guest = raw;
+  wing.guestName = raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+  const key = Object.keys(unlocks).find((k) => k.toLowerCase() === raw.toLowerCase());
+  wing.unlocked = !!(key && unlocks[key].opens === 'library-wing');
+  wing.doorOpen = wing.unlocked;
+  wing.lightsOn = wing.unlocked;
+  if (wing.unlocked) {
+    statusEl.textContent = 'The lab is open: ' + stations.length +
+      ' workstations. Welcome, ' + wing.guestName + ' — the library wing is open.';
+  }
+}
+
+// --- movement: where a visitor may stand -----------------------------------
+
+function posAllowed(nx, nz) {
+  for (const st of stations) {
+    if (Math.abs(nx - st.cx) < 1.05 && Math.abs(nz - st.cz) < 0.75) return false;
+  }
+  if (nx > 12.3 && nx < 14.1 && nz > 8.6 && nz < 9.8) return false; // the wing's desk
+  if (nx > -9.4 && nx < 9.4 && nz > -3.9 && nz < 18.9) return true; // the lab floor
+  if (wing.doorOpen && nx > 10.3 && nx < 15.0 && nz > 5.85 && nz < 10.95) return true; // the wing floor, while it is open
+  if (wing.doorOpen && nx >= 9.4 && nx <= 10.3 && nz > 7.85 && nz < 8.55) return true; // the doorway
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// The 1978 calculator — a working object on the side
+// table by the door. Room-local state, no box server:
+// a second kind of attended device. Its face — display
+// and key grid — is one drawn surface; the display
+// glows in the 1977a orange, because monoglow is
+// physics here.
+
+const calc = { disp: '0', acc: null, op: null, fresh: true };
+
+function calcDisplay() { return calc.disp; }
+
+function drawCalcTexture() {
+  if (!calcTex) return;
+  const tex = calcTex;
+  // body: warm gray, darker toward the base
+  for (let y = 0; y < 256; y++) {
+    const t = y / 255;
+    texFill(tex, 0, y, 256, y + 1, [172 - 34 * t, 160 - 32 * t, 140 - 30 * t]);
+  }
+  texFill(tex, 0, 0, 256, 64, [148, 136, 116]);
+  // the display window: near-black glass, orange digits
+  texFill(tex, 16, 14, 240, 54, [12, 7, 3]);
+  texFill(tex, 16, 14, 240, 17, [40, 24, 10]);
+  const s = calc.disp;
+  texText(tex, 236 - s.length * 21, 24, s, 3, [255, 150, 50]);
+  // the key grid
+  const rows = [
+    ['7', '8', '9', '/'],
+    ['4', '5', '6', '*'],
+    ['1', '2', '3', '-'],
+    ['0', '.', 'C', '+'],
+  ];
+  const opCol = [200, 120, 50], keyCol = [198, 190, 174], cCol = [178, 62, 50];
+  rows.forEach((row, r) => {
+    row.forEach((label, c) => {
+      const x = 16 + c * 58, y = 70 + r * 35;
+      const col = label === 'C' ? cCol : (c === 3 ? opCol : keyCol);
+      texFill(tex, x, y, x + 50, y + 30, col);
+      texFill(tex, x, y, x + 50, y + 3, [240, 236, 226]);
+      texText(tex, x + 16, y + 5, label, 3, [30, 26, 22]);
+    });
+  });
+  texFill(tex, 16, 212, 240, 244, [220, 140, 60]);
+  texFill(tex, 16, 212, 240, 215, [246, 200, 140]);
+  texText(tex, 118, 218, '=', 3, [30, 26, 22]);
+}
+
+function buildCalculator() {
+  calcTex = makeTex(256, 256);
+  drawCalcTexture();
+  const b = addBox(boxes, 2.36, 0.56, -3.28, 2.74, 0.86, -2.94, 'calc', -1, [172, 160, 140]);
+  b.tex = calcTex;
+  b.uMode = 'xflip';
+}
+
+function fmtNum(n) {
+  if (typeof n !== 'number' || isNaN(n) || !isFinite(n)) return 'ERROR';
+  let s = String(Math.round(n * 1e10) / 1e10);
+  if (s.length > 8) s = String(parseFloat(n.toPrecision(6)));
+  if (s.length > 8) s = n.toExponential(1).replace('e+', 'E').replace('e', 'E');
+  return s;
+}
+
+function applyOp(a, o, b) {
+  return o === '+' ? a + b : o === '-' ? a - b : o === '*' ? a * b : (b === 0 ? NaN : a / b);
+}
+
+function calcShow(s) { calc.disp = s; drawCalcTexture(); }
+
+function calcDigit(d) {
+  if (calc.fresh || calc.disp === 'ERROR') { calc.disp = d; calc.fresh = false; }
+  else if (calc.disp.replace(/[-.]/g, '').length < 8) calc.disp += d;
+  drawCalcTexture();
+}
+
+function calcDot() {
+  if (calc.fresh || calc.disp === 'ERROR') { calc.disp = '0.'; calc.fresh = false; }
+  else if (!calc.disp.includes('.')) calc.disp += '.';
+  drawCalcTexture();
+}
+
+function calcOpKey(o) {
+  const v = parseFloat(calc.disp);
+  if (calc.acc === null) {
+    calc.acc = isNaN(v) ? 0 : v;
+  } else if (!calc.fresh && calc.op) {
+    const r = fmtNum(applyOp(calc.acc, calc.op, v));
+    if (r === 'ERROR') { calc.acc = null; calc.op = null; calc.fresh = true; calcShow('ERROR'); return; }
+    calc.acc = parseFloat(r);
+  }
+  calc.op = o;
+  calc.fresh = true;
+  calcShow(fmtNum(calc.acc));
+}
+
+function calcEquals() {
+  if (calc.acc === null || !calc.op) return;
+  const r = fmtNum(applyOp(calc.acc, calc.op, parseFloat(calc.disp)));
+  calc.acc = null; calc.op = null; calc.fresh = true;
+  calcShow(r);
+}
+
+function calcClear() {
+  calc.acc = null; calc.op = null; calc.fresh = true;
+  calcShow('0');
+}
+
+function handleCalcKey(e) {
+  const k = e.key || '';
+  if (/^[0-9]$/.test(k)) { calcDigit(k); return true; }
+  if (k === '.') { calcDot(); return true; }
+  if (k === '+' || k === '-' || k === '*' || k === '/') { calcOpKey(k); return true; }
+  if (k === '=' || k === 'Enter' || e.code === 'Enter') { calcEquals(); return true; }
+  if (k === 'c' || k === 'C') { calcClear(); return true; }
+  if (e.code === 'Backspace') {
+    if (!calc.fresh && calc.disp !== 'ERROR') {
+      calc.disp = calc.disp.length > 1 ? calc.disp.slice(0, -1) : '0';
+      drawCalcTexture();
+    }
+    return true;
+  }
+  return false;
+}
+
+function calcAttended() {
+  const hit = castRay(Math.sin(cam.yaw), Math.cos(cam.yaw), 3.4);
+  if (hit && hit.box.type === 'calc') return true;
+  return Math.hypot(cam.x - 2.55, cam.z + 3.11) < 1.9;
 }
 
 // ---------------------------------------------------------------------------
@@ -498,6 +912,39 @@ function updatePrompt() {
       ' is ' + (on ? 'ON' : 'OFF') + ' &mdash; press <b>E</b> to ' + (on ? 'disconnect' : 'connect');
     return hit;
   }
+  if (wing.unlocked && !wing.welcomed && cam.x > 10.3) {
+    wing.welcomed = true;
+    promptEl.innerHTML = 'Welcome, ' + wing.guestName + ' &mdash; the library wing is yours.';
+    return null;
+  }
+  const sight = castRay(Math.sin(cam.yaw), Math.cos(cam.yaw), 60);
+  if (sight) {
+    const b = sight.box;
+    if (b.type === 'door') {
+      promptEl.innerHTML = wing.doorOpen
+        ? 'The library wing &mdash; open.'
+        : 'The library wing &mdash; it opens for Grady.';
+      return null;
+    }
+    if (b.type === 'calc') {
+      promptEl.innerHTML = '<b>1978 calculator</b> &middot; display reads <b>' + calcDisplay() +
+        '</b> &mdash; type digits, + - * /, Enter for =, C to clear';
+      return null;
+    }
+    if (b.type === 'book' && b.lib !== undefined && b.lib !== null) {
+      const e = libraryBooks[b.lib];
+      promptEl.innerHTML = '<b>' + e.title + '</b>' + (e.author ? ' &mdash; ' + e.author : '') + ' &middot; the library';
+      return null;
+    }
+    if (b.type === 'board') {
+      promptEl.innerHTML = '<b>The Library</b> &middot; Knuth &middot; Kurzweil &middot; Asimov &middot; the reading list';
+      return null;
+    }
+    if (b.type === 'bookcase') {
+      promptEl.innerHTML = '<b>The Library</b> &middot; aim at a spine to read its title';
+      return null;
+    }
+  }
   const st = attendedStation();
   if (st) {
     promptEl.innerHTML = 'At <b>' + st.node + '</b> &middot; screen ' + (st.view + 1) +
@@ -557,6 +1004,27 @@ function render(dt) {
             const v = Math.min(FB_H - 1, Math.max(0, ((1 - (y - yTop) / Math.max(1, yBot - yTop)) * FB_H) | 0));
             const pv = st ? st.phos[v * FB_W + u] : 0;
             data[o] = pv; data[o + 1] = pv * 0.52; data[o + 2] = pv * 0.06; data[o + 3] = 255;
+          } else if (hit.box.type === 'board' || hit.box.type === 'calc') {
+            // a drawn surface: sample the box's texture
+            // the way the screens sample the framebuffer
+            const tex = hit.box.tex;
+            let frac;
+            if (hit.box.uMode === 'z' || hit.box.uMode === 'zflip') {
+              frac = (hit.z - hit.box.z0) / (hit.box.z1 - hit.box.z0);
+            } else {
+              frac = (hit.x - hit.box.x0) / (hit.box.x1 - hit.box.x0);
+            }
+            if (hit.box.uMode === 'xflip' || hit.box.uMode === 'zflip') frac = 1 - frac;
+            const uu = Math.min(tex.w - 1, Math.max(0, (frac * tex.w) | 0));
+            const vv = Math.min(tex.h - 1, Math.max(0, (((y - yTop) / Math.max(1, yBot - yTop)) * tex.h) | 0));
+            const to = (vv * tex.w + uu) * 3;
+            const f = 0.25 + 0.75 * fog;
+            data[o] = tex.data[to] * f; data[o + 1] = tex.data[to + 1] * f; data[o + 2] = tex.data[to + 2] * f; data[o + 3] = 255;
+          } else if (hit.box.type === 'wingfixture') {
+            // the wing's lights burn only when the wing
+            // has been opened for its guest
+            const c = wing.lightsOn ? shade(hit.box.color, 0.3 + 0.7 * fog) : shade([30, 28, 26], fog);
+            data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255;
           } else if (hit.box.type === 'fixture') {
             // emissive: ceiling panels and shelf strips burn
             // steady, independent of any machine
@@ -656,13 +1124,13 @@ function frame() {
     const sx = Math.sin(cam.yaw), sz = Math.cos(cam.yaw);
     const nx = cam.x + (sx * fwd + sz * strafe) * step;
     const nz = cam.z + (sz * fwd - sx * strafe) * step;
-    if (nx > -9.4 && nx < 9.4 && nz > -3.9 && nz < 18.9) {
-      let blocked = false;
-      for (const st of stations) {
-        if (Math.abs(nx - st.cx) < 1.05 && Math.abs(nz - st.cz) < 0.75) { blocked = true; break; }
-      }
-      if (!blocked) { cam.x = nx; cam.z = nz; }
-    }
+    if (posAllowed(nx, nz)) { cam.x = nx; cam.z = nz; }
+  }
+  if (doorBox) {
+    doorT += ((wing.doorOpen ? 1 : 0) - doorT) * Math.min(1, dt / 220);
+    if (Math.abs(doorT - (wing.doorOpen ? 1 : 0)) < 0.001) doorT = wing.doorOpen ? 1 : 0;
+    doorBox.z0 = DOOR_Z0 + doorT * 1.35;
+    doorBox.z1 = DOOR_Z1 + doorT * 1.35;
   }
   centerTargetCache = centerTarget();
   if (lightSignature() !== lightSig) buildLightGrid();
@@ -728,6 +1196,7 @@ document.addEventListener('keydown', (e) => {
     if (hit) toggleInteractable(stations[hit.box.station], hit.box.field);
     return;
   }
+  if (calcAttended() && handleCalcKey(e)) return;
   if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
     if (st && st.state) {
       st.view = (st.view + (e.code === 'BracketRight' ? 1 : st.state.machines - 1)) % st.state.machines;
@@ -767,9 +1236,13 @@ document.addEventListener('mousemove', (e) => {
 
 async function boot() {
   try {
-    const [rosterR, hostingR] = await Promise.all([fetch('lab-roster.json'), fetch('lab-hosting.json')]);
+    const [rosterR, hostingR, booksR, unlocksR] = await Promise.all([
+      fetch('lab-roster.json'), fetch('lab-hosting.json'), fetch('books.json'), fetch('unlocks.json'),
+    ]);
     const roster = (await rosterR.json()).stations;
     const hosting = (await hostingR.json()).stations;
+    const booksData = (await booksR.json()).books;
+    unlocks = (await unlocksR.json()).unlocks || {};
     const hostBy = {};
     for (const h of hosting) hostBy[h.station] = h;
     stations = roster.map((r) => {
@@ -787,11 +1260,17 @@ async function boot() {
         view: 0, excitation: 0, reachable: false, ws: null, lamp: true,
       };
     });
-    buildRoom(roster);
+    buildRoom(roster, booksData);
     buildList();
     for (const st of stations) connectStation(st);
     statusEl.textContent = 'The lab is open: ' + stations.length + ' workstations. Every plug and switch is live — the boxes own the truth.';
-    globalThis.__room = { stations, cam, fixtures, lightAt, boxes, interactables };
+    applyGuest(detectGuest());
+    globalThis.__room = {
+      stations, cam, fixtures, lightAt, boxes, interactables, castRay,
+      library: { books: libraryBooks },
+      wing, setGuest: applyGuest, canEnter: posAllowed,
+      calculator: { display: calcDisplay },
+    };
     requestAnimationFrame(frame);
   } catch (err) {
     statusEl.textContent = 'The roster did not load: ' + err.message;
