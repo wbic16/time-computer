@@ -6,13 +6,16 @@
 # image is committed in bux at assets/monitor.bin and is
 # embedded in the library), and assembles the static site:
 # web/front.html (the door) + web/index.html (the lab,
-# at lab.html) + web/ultima.js + web/front.js + bux.wasm.
+# at lab.html) + web/ultima.js + web/front.js + bux.wasm
+# + web/room.html + web/room.js (the spatial lab, a
+# window onto the node-resident boxes) with its roster
+# and hosting tables.
 #
 # Copyright (c) 2026 Phext, Inc. MIT license.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BUX_REV="bd0fee10c11df56b267181a1cd0de9b8ecfa0f18"
+BUX_REV="5dafb3c3363271c62559f369c81880fcfee00038"
 
 if [ ! -d build/bux/.git ]; then
   mkdir -p build
@@ -31,6 +34,8 @@ mkdir -p dist
 cp web/front.html dist/index.html
 cp web/index.html dist/lab.html
 cp web/ultima.js web/front.js dist/
+cp web/room.html web/room.js dist/
+cp web/lab-roster.json web/lab-hosting.json dist/
 cp build/bux/target/wasm32-unknown-unknown/release/bux.wasm dist/
 cp build/bux/assets/demo-disk.img dist/
 cp build/bux/tools/test-dsk/test-dos.dsk dist/

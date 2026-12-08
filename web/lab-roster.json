@@ -1,0 +1,155 @@
+{
+ "lab": "ultima-1.0",
+ "stations": [
+  {
+   "station": 1,
+   "node": "aletheia-core",
+   "ip": "100.88.154.1",
+   "variant": "upgraded"
+  },
+  {
+   "station": 2,
+   "node": "ashfall-haven",
+   "ip": "100.102.119.123",
+   "variant": "upgraded"
+  },
+  {
+   "station": 3,
+   "node": "best-willow",
+   "ip": "100.107.167.84",
+   "variant": "quad"
+  },
+  {
+   "station": 4,
+   "node": "elven-path",
+   "ip": "100.120.211.72",
+   "variant": "upgraded"
+  },
+  {
+   "station": 5,
+   "node": "halycon-vector",
+   "ip": "100.127.194.115",
+   "variant": "upgraded"
+  },
+  {
+   "station": 6,
+   "node": "jacked-kite",
+   "ip": "100.82.52.27",
+   "variant": "quad"
+  },
+  {
+   "station": 7,
+   "node": "kaleidoscope-one",
+   "ip": "100.90.192.78",
+   "variant": "quad"
+  },
+  {
+   "station": 8,
+   "node": "lighthouse-omen",
+   "ip": "100.112.181.52",
+   "variant": "quad"
+  },
+  {
+   "station": 9,
+   "node": "logos-prime",
+   "ip": "100.107.204.62",
+   "variant": "quad"
+  },
+  {
+   "station": 10,
+   "node": "moon-beam",
+   "ip": "100.115.80.55",
+   "variant": "quad"
+  },
+  {
+   "station": 11,
+   "node": "ni-knight",
+   "ip": "100.93.140.59",
+   "variant": "quad"
+  },
+  {
+   "station": 12,
+   "node": "plain-view",
+   "ip": "100.71.109.124",
+   "variant": "quad"
+  },
+  {
+   "station": 13,
+   "node": "quacked-hill",
+   "ip": "100.109.77.116",
+   "variant": "quad"
+  },
+  {
+   "station": 14,
+   "node": "rock-mountain",
+   "ip": "100.69.163.95",
+   "variant": "quad"
+  },
+  {
+   "station": 15,
+   "node": "scroll-central",
+   "ip": "100.69.30.79",
+   "variant": "quad"
+  },
+  {
+   "station": 16,
+   "node": "west-lincoln",
+   "ip": "100.80.198.30",
+   "variant": "quad"
+  },
+  {
+   "station": 17,
+   "node": "uncanny-valley",
+   "ip": "100.103.106.5",
+   "variant": "quad"
+  },
+  {
+   "station": 18,
+   "node": "aurora-continuum",
+   "ip": "100.72.166.84",
+   "variant": "quad"
+  },
+  {
+   "station": 19,
+   "node": "delta-wood",
+   "ip": "100.89.93.55",
+   "variant": "quad"
+  },
+  {
+   "station": 20,
+   "node": "free-fall",
+   "ip": "100.74.202.8",
+   "variant": "quad"
+  },
+  {
+   "station": 21,
+   "node": "great-white",
+   "ip": "100.124.146.124",
+   "variant": "quad"
+  },
+  {
+   "station": 22,
+   "node": "grok-box",
+   "ip": "100.90.225.21",
+   "variant": "quad"
+  },
+  {
+   "station": 23,
+   "node": "orchid-flow",
+   "ip": "100.65.205.17",
+   "variant": "quad"
+  },
+  {
+   "station": 24,
+   "node": "phext",
+   "ip": "100.93.45.66",
+   "variant": "quad"
+  },
+  {
+   "station": 25,
+   "node": "yeet-max",
+   "ip": "100.98.16.99",
+   "variant": "quad"
+  }
+ ]
+}
