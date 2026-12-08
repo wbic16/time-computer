@@ -25,6 +25,16 @@
 // access control; and a working 1978 calculator on the
 // side table by the door.
 //
+// Room v4 (Will's ruling, 2026-12-07): "use reverse
+// proxies to serve traffic, once users have
+// authenticated via phext.tech SSO." Served from the
+// public origin, the Room reaches the boxes through
+// same-origin reverse-proxy paths (/box/<node>/)
+// gated on a phext.tech SSO session, and bounces a
+// signed-out visitor through sign-in — once, never in
+// a loop. On the tailnet it keeps reaching the boxes
+// directly, exactly as it always has.
+//
 // Plain JS, no dependencies. Copyright (c) 2026
 // Phext, Inc. MIT license.
 
@@ -729,8 +739,125 @@ function b64ToBytes(b64) {
   return out;
 }
 
+// --- serving mode: where the boxes are reached from -----
+//
+// Two serving modes, chosen by the origin this page
+// was served from:
+//
+// - The public origin (https://reboot.phext.io): box
+//   traffic goes to the same-origin reverse-proxy path
+//   in the hosting table (/box/<node>/); the proxy
+//   routes there are gated on a phext.tech SSO session
+//   (Mirror Will's proxy deploy). Unauthenticated box
+//   calls answer 401/403, and the Room bounces the
+//   visitor through sign-in — see noteBoxAuthFailure.
+// - Any other origin (the hub door, a tailnet or local
+//   address): the boxes are reached directly at their
+//   tailnet addresses, exactly as before. No SSO, no
+//   bounce — the tailnet is the lab's own LAN.
+
+const PUBLIC_ORIGIN = 'https://reboot.phext.io';
+
+function locField(name) {
+  try { return location[name]; } catch (e) { return undefined; }
+}
+
+const PUBLIC_MODE = (() => {
+  const o = locField('origin');
+  if (o) return o === PUBLIC_ORIGIN;
+  return locField('protocol') + '//' + locField('host') === PUBLIC_ORIGIN;
+})();
+
+// --- the phext.tech SSO bounce ---------------------------
+//
+// The house pattern, from the one SSO-gated site the
+// estate already runs (wbic16/awsbox @ 1ca584e:
+// deploy/ravel/README.md, deploy/ravel/ravel_sso_gate.py,
+// nginx/etc/nginx/sites-available/ravel.phext.io; the
+// consumer of record is Mirror Will's atw/sso.py, the
+// provider of record phext-lattice src/oauth.rs):
+//
+// - The browser enters sign-in at the site's own
+//     GET /api/auth/login?return=<local path>
+//   and the site's gate 302s onward to
+//     https://phext.tech/api/auth/sso/<audience>?return=<path>
+// - The provider returns a 120-second single-use HMAC
+//   assertion to /api/auth/callback (that callback
+//   path is hardcoded for all audiences); the gate
+//   verifies signature/audience/expiry/jti, burns the
+//   jti, and seals its OWN session cookie — host-only,
+//   HttpOnly, Secure, SameSite=Lax, 14 days — under a
+//   separate consumer secret. The cookie is the gate's;
+//   this page never reads or writes it.
+// - Return paths are local paths only (the gate's
+//   validate_return_path: single leading slash, no
+//   scheme/host, else "/"). The Room's return path is
+//   its own path + query, so ?guest= survives the
+//   round trip.
+// - Behind nginx auth_request, an unauthenticated box
+//   call answers 401 (403 is treated the same here).
+//
+// The bounce fires once. A stamp in sessionStorage —
+// which survives the redirect round trip in the tab —
+// tells a later load "we already went": if box calls
+// still answer 401/403 after the return, the Room does
+// not bounce again. The stations stay dark and the
+// HUD says why. No loops, ever.
+
+const SSO_LOGIN_PATH = '/api/auth/login';
+const SSO_STAMP_KEY = 'ultima-sso-bounce';
+const SSO_STAMP_WINDOW = 30 * 60 * 1000;
+let ssoBounced = false;
+let ssoRefused = false;
+let ssoLine = '';
+
+function ssoStampAge() {
+  try {
+    const t = Number(sessionStorage.getItem(SSO_STAMP_KEY) || 0);
+    return t ? Date.now() - t : Infinity;
+  } catch (e) { return Infinity; }
+}
+const SSO_CAME_BACK = ssoStampAge() < SSO_STAMP_WINDOW;
+
+function roomReturnPath() {
+  const p = (locField('pathname') || '/room.html') + (locField('search') || '');
+  return p.startsWith('/') && !p.startsWith('//') ? p : '/room.html';
+}
+
+function noteBoxAuthFailure(st, status) {
+  if (!PUBLIC_MODE) return;
+  if (status !== 401 && status !== 403) return;
+  if (ssoBounced) return; // already leaving for sign-in
+  if (SSO_CAME_BACK) {
+    // We already went to phext.tech and came back, and
+    // the gate still refuses: no second bounce.
+    if (!ssoRefused) {
+      ssoRefused = true;
+      ssoLine = 'Sign-in via phext.tech did not admit this room — the machines stay dark from here. The gate may still be arming; come back shortly.';
+      statusEl.textContent = ssoLine;
+    }
+    return;
+  }
+  ssoBounced = true;
+  try { sessionStorage.setItem(SSO_STAMP_KEY, String(Date.now())); } catch (e) {}
+  ssoLine = 'The machines answer to signed-in guests — signing you in via phext.tech…';
+  statusEl.textContent = ssoLine;
+  try {
+    location.href = SSO_LOGIN_PATH + '?return=' + encodeURIComponent(roomReturnPath());
+  } catch (e) {}
+}
+
 function stationBase(st) {
+  if (PUBLIC_MODE) return st.proxy || ('/box/' + st.node);
   return 'http://' + st.hostIp + ':' + st.port;
+}
+
+function stationWsUrl(st) {
+  if (PUBLIC_MODE) {
+    const proto = locField('protocol') === 'https:' ? 'wss://' : 'ws://';
+    return proto + locField('host') + (st.proxy || ('/box/' + st.node)) + '/ws';
+  }
+  return 'ws://' + st.hostIp + ':' + st.port + '/ws';
 }
 
 function connectStation(st) {
@@ -742,7 +869,7 @@ function connectStation(st) {
   st.reachable = false;
   if (typeof WebSocket !== 'undefined') {
     try {
-      const ws = new WebSocket('ws://' + st.hostIp + ':' + st.port + '/ws');
+      const ws = new WebSocket(stationWsUrl(st));
       st.ws = ws;
       ws.onopen = () => { st.reachable = true; };
       ws.onmessage = (ev) => {
@@ -788,11 +915,13 @@ async function pollStation(st) {
   for (;;) {
     try {
       const r = await fetch(stationBase(st) + '/api/state');
+      noteBoxAuthFailure(st, r.status);
       if (r.ok) {
         st.state = await r.json();
         st.reachable = true;
         if (!st.ws || st.ws.readyState !== 1) {
           const fr = await fetch(stationBase(st) + '/api/fb64/' + st.view);
+          noteBoxAuthFailure(st, fr.status);
           if (fr.ok) {
             st.fb[st.view] = b64ToBytes(await fr.text());
             noteFb(st);
@@ -826,6 +955,7 @@ async function togglePhysical(st, field) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ field }),
     });
+    noteBoxAuthFailure(st, r.status);
     if (r.ok) st.state = await r.json();
   } catch (e) { /* dark station: the plug simply doesn't answer */ }
 }
@@ -836,11 +966,12 @@ async function sendKey(st, byte) {
       st.ws.send(JSON.stringify({ t: 'key', m: st.view, b: byte }));
       return;
     }
-    await fetch(stationBase(st) + '/api/key', {
+    const r = await fetch(stationBase(st) + '/api/key', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ machine: st.view, byte }),
     });
+    noteBoxAuthFailure(st, r.status);
   } catch (e) {}
 }
 
@@ -1256,6 +1387,7 @@ async function boot() {
         hostedBy: h.hosted_by || r.node,
         hostIp: h.host_ip || r.ip,
         port: h.port || 19770,
+        proxy: h.proxy || ('/box/' + r.node),
         cx: 0, cz: 0, state: null, fb: {}, phos: new Float32Array(FB_LEN),
         view: 0, excitation: 0, reachable: false, ws: null, lamp: true,
       };
@@ -1267,6 +1399,10 @@ async function boot() {
     applyGuest(detectGuest());
     globalThis.__room = {
       stations, cam, fixtures, lightAt, boxes, interactables, castRay,
+      transport: {
+        publicMode: PUBLIC_MODE, baseFor: stationBase, wsFor: stationWsUrl,
+        sso: () => ({ bounced: ssoBounced, refused: ssoRefused, line: ssoLine }),
+      },
       library: { books: libraryBooks },
       wing, setGuest: applyGuest, canEnter: posAllowed,
       calculator: { display: calcDisplay },
