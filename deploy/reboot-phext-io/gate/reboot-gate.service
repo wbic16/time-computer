@@ -1,0 +1,18 @@
+[Unit]
+Description=reboot-sso-gate — phext.tech SSO consumer gate for reboot.phext.io
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wbic16
+Group=wbic16
+WorkingDirectory=/home/wbic16/reboot-sso-deploy/gate
+EnvironmentFile=/etc/phext-edit/reboot.env
+ExecStart=/usr/bin/python3 /home/wbic16/reboot-sso-deploy/gate/reboot_sso_gate.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
