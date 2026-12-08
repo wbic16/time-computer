@@ -115,17 +115,31 @@ function pump(n) {
     ts += 16; cb(ts);
   }
 }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 1. the door text renders through the page's own path.
 // The launch program takes ~4M cycles (~240 frames) to
-// draw all sixteen lines; pump well past it. The exact
-// framebuffer count is 4,367 lit pixels (the native
-// gate); the phosphor render keeps every lit pixel > 0.
-pump(500);
+// draw all sixteen lines. The machine runs on its own
+// clock (front.js drives it from a wall-time timer, not
+// from this loop — Will's async-frames rule), so the
+// gate paints the way a browser does: rAF pumps
+// interleaved with real time, until the door is drawn.
+// The exact framebuffer count is 4,367 lit pixels (the
+// native gate); the phosphor render keeps every lit
+// pixel > 0.
+let lit = 0;
+for (let i = 0; i < 900; i++) {
+  pump(1);
+  const imgNow = createdCanvases[1] && createdCanvases[1]._ctx.lastImage;
+  if (imgNow) {
+    lit = 0;
+    for (let o = 0; o < imgNow.data.length; o += 4) if (imgNow.data[o] > 0) lit++;
+    if (lit >= 4000) break;
+  }
+  await sleep(10);
+}
 const img = createdCanvases[1] && createdCanvases[1]._ctx.lastImage;
 if (!img) fail('door canvas never rendered');
-let lit = 0;
-for (let o = 0; o < img.data.length; o += 4) if (img.data[o] > 0) lit++;
 console.log('lit pixels through the door render path:', lit);
 if (lit < 4000) fail('door text not fully drawn: ' + lit);
 

@@ -34,6 +34,18 @@
 // the exploration's §3 budget, and the one-writer
 // rule is proven by instrumentation: zero POSTs,
 // zero WS sends, zero storage writes in the run.
+// Part E gates the async-frames rule (Will's ruling,
+// 2026-12-08: "make sure frames run async, do not
+// bind simulated computer frame rates to the
+// visualizer"): the ?local=1 LocalBox advances on a
+// wall-clock timer driver, never from the paint
+// loop. It runs as a main-context child process
+// (scripts/verify-room-parte.mjs, the Part D
+// pattern) and proves sim-rate invariance across
+// full / throttled / never painting, zero
+// paint-originated emulator steps by ABI counter,
+// and latest-wins frame delivery across a stalled
+// sampler.
 // Part C gates Room v4 (Will's ruling, 2026-12-07:
 // reverse proxies + phext.tech SSO): direct mode
 // keeps the tailnet addresses; a room served from
@@ -665,5 +677,14 @@ const partD = spawn(process.execPath,
 const partDExit = await new Promise((res) => partD.on('exit', res));
 if (partDExit !== 0) fail('Part D (the ?local=1 spike) failed in its child process, exit ' + partDExit);
 
-console.log('PASS: all Room parts — fixtures A/B/B2/B3, proxy+SSO addressing C, local spike D');
+// ===========================================================================
+// Part E — the async-frames rule (Will, 2026-12-08)
+// Same main-context child-process reasoning as Part D.
+const partE = spawn(process.execPath,
+  [new URL('./verify-room-parte.mjs', import.meta.url).pathname],
+  { stdio: 'inherit' });
+const partEExit = await new Promise((res) => partE.on('exit', res));
+if (partEExit !== 0) fail('Part E (async frames) failed in its child process, exit ' + partEExit);
+
+console.log('PASS: all Room parts — fixtures A/B/B2/B3, proxy+SSO addressing C, local spike D, async frames E');
 process.exit(0);

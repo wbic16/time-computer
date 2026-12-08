@@ -152,6 +152,16 @@ function pump(n) {
     cb();
   }
 }
+// Pumps interleaved with real time, the way a browser
+// actually delivers rAF — separate tasks, timers in
+// between. The LocalBox runs on a wall-clock timer
+// driver (Will's async-frames rule, 2026-12-08), so
+// its cycle movement is only observable across
+// event-loop turns; a tight synchronous pump loop
+// would measure the harness, not the box.
+async function pumpWait(n) {
+  for (let i = 0; i < n; i++) { pump(1); await sleep(5); }
+}
 const keyEv = (type, ev) => { for (const fn of documentStub._docListeners[type] || []) fn(ev); };
 const tapKey = (ev) => { keyEv('keydown', ev); keyEv('keyup', ev); };
 function aimPlug(field) {
@@ -240,7 +250,7 @@ aimPlug('video_cable');
 tapKey({ code: 'KeyE', key: 'e' });
 if (D0.state.screen_lit) fail('Part D: video pulled but local screen still lit');
 const vc1 = D0.state.cycles[0];
-pump(30);
+await pumpWait(30);
 const vc2 = D0.state.cycles[0];
 if (!(vc2 > vc1)) fail(`Part D: video pulled, local cycles did not advance (${vc1} -> ${vc2})`);
 if (litOf(D0.fb[0]) !== 4367) fail('Part D: video pulled, local framebuffer should stay drawn');
@@ -254,14 +264,14 @@ aimPlug('power_cable');
 tapKey({ code: 'KeyE', key: 'e' });
 if (D0.state.powered) fail('Part D: power yanked but local box still powered');
 const yc1 = D0.state.cycles[0];
-pump(30);
+await pumpWait(30);
 if (D0.state.cycles[0] !== yc1) fail(`Part D: power yanked, local cycles moved (${yc1} -> ${D0.state.cycles[0]})`);
 if (litOf(D0.fb[0]) !== 4367) fail('Part D: power yanked, local RAM should hold the drawn door');
 console.log('local power yank: cycles frozen at ' + yc1 + ', the drawn door held in the tab');
 // re-power resumes the same box — no cold boot
 aimPlug('power_cable');
 tapKey({ code: 'KeyE', key: 'e' });
-pump(20);
+await pumpWait(20);
 if (!(D0.state.cycles[0] > yc1)) fail('Part D: re-powered local box did not resume');
 console.log('local re-power: the same box resumes, cycles advancing past ' + yc1);
 

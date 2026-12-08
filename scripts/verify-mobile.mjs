@@ -117,6 +117,44 @@ function pump(n) {
     ts += 16; cb(ts);
   }
 }
+// The machines run on their own clock (ultima.js drives
+// them from a wall-time timer, not from the render loop —
+// Will's async-frames rule), so the gate paints the way
+// a browser does: pumps interleaved with real time, and
+// waits on conditions instead of counting frames.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function pumpTimed(n) {
+  for (let i = 0; i < n; i++) { pump(1); await sleep(12); }
+}
+async function paintUntil(fn, timeoutMs, what) {
+  const t0 = Date.now();
+  for (;;) {
+    pump(1);
+    const v = fn();
+    if (v) return v;
+    if (Date.now() - t0 > timeoutMs) fail('timeout waiting for ' + what);
+    await sleep(10);
+  }
+}
+// Wait until a read value is both reached and SETTLED
+// (unchanged across three reads 100 ms apart). A
+// first-change wait is not enough: a screen still
+// drawing — HELP mid-answer — would move the baseline
+// the later equality checks compare against. The old
+// fixed pump counts hid this by overshooting; on wall
+// time the settle must be observed, not assumed.
+async function paintUntilStable(read, timeoutMs, what) {
+  const t0 = Date.now();
+  let last = null, stable = 0;
+  for (;;) {
+    pump(1);
+    const v = read();
+    if (v !== null && v === last) { if (++stable >= 3) return v; }
+    else { last = v; stable = 0; }
+    if (Date.now() - t0 > timeoutMs) fail('timeout waiting for ' + what);
+    await sleep(100);
+  }
+}
 // panes create canvases in order: visible_i, offscreen_i
 function litCount(i) {
   const img = createdCanvases[2 * i + 1]._ctx.lastImage;
@@ -128,8 +166,13 @@ function litCount(i) {
 
 function fail(msg) { console.error('FAIL:', msg); process.exit(1); }
 
-// 1. boot banners through the real render path
-pump(340);
+// 1. boot banners through the real render path: paint
+// until every pane shows the clean boot frame (the
+// machines get there on wall time now, not per pump)
+await paintUntil(() => {
+  const c = [0, 1, 2, 3].map(litCount);
+  return c.every((v) => v === 1072) ? c : null;
+}, 30000, 'the clean boot frame on all four panes');
 const boot = [0, 1, 2, 3].map(litCount);
 console.log('lit pixels per machine after boot (render path):', boot.join(', '));
 if (boot.some((c) => c < 400 || c > 10000)) fail('banner not rendered cleanly on every machine');
@@ -151,9 +194,12 @@ for (const label of ['H', 'E', 'L', 'P', 'ENTER ⏎', '⌫', 'SPACE', ':', '0', 
 // 2. tap H E L P ENTER on the on-screen keyboard
 for (const label of ['H', 'E', 'L', 'P', 'ENTER ⏎']) {
   keyBtn(label).dispatch('pointerdown');
-  pump(6);
+  await pumpTimed(6);
 }
-pump(160);
+await paintUntilStable(() => {
+  const c = litCount(0);
+  return c > boot[0] ? c : null;
+}, 15000, 'HELP to settle on machine 0');
 const after = [0, 1, 2, 3].map(litCount);
 console.log('lit pixels after on-screen HELP:', after.join(', '));
 if (after[0] <= boot[0]) fail('HELP via on-screen keys did not change machine 0');
@@ -166,7 +212,10 @@ const grid = byId.grid;
 const canvas2 = grid.children[2].children[1];
 canvas2.dispatch('touchend');
 keyBtn('X').dispatch('pointerdown');
-pump(80);
+await paintUntilStable(() => {
+  const c = litCount(2);
+  return c > after[2] ? c : null;
+}, 15000, 'the tapped X to settle on machine 2');
 const afterTap = [0, 1, 2, 3].map(litCount);
 console.log('lit pixels after pane-2 tap + X:', afterTap.join(', '));
 if (afterTap[2] <= after[2]) fail('tapped X did not echo on machine 2 after tap-to-focus');

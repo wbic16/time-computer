@@ -66,8 +66,36 @@ function renderPane() {
   pane.ctx.drawImage(pane.off, 0, 0, pane.canvas.width, pane.canvas.height);
 }
 
+// The machine runs on its own clock (Will's rule,
+// 2026-12-08: frames run async — the sim's frame
+// rate is not the visualizer's). A timer driver
+// advances it by the wall time actually elapsed,
+// in whole 1/60 s frames, capped at 6 frames per
+// tick so a stalled tab drops machine time instead
+// of bursting through a backlog. The render loop
+// below only samples the latest framebuffer, at
+// whatever rate the display paints.
+let simTimer = null;
+function startSim() {
+  if (simTimer) return;
+  let last = Date.now();
+  let acc = 0;
+  simTimer = setInterval(() => {
+    if (!ex) return;
+    const now = Date.now();
+    acc += now - last;
+    last = now;
+    let n = Math.floor(acc / (1000 / 60));
+    if (n > 6) { n = 6; acc = 0; } else { acc -= n * (1000 / 60); }
+    for (let i = 0; i < n; i++) ex.ultima_run_frame();
+  }, 10);
+  // A background driver must not pin its host's
+  // lifetime: in node (the gates) an unref'd timer
+  // lets the process exit when its work is done.
+  if (typeof simTimer === 'object' && simTimer.unref) simTimer.unref();
+}
+
 function frame() {
-  ex.ultima_run_frame();
   renderPane();
   requestAnimationFrame(frame);
 }
@@ -101,6 +129,7 @@ async function boot() {
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') enterLab();
     });
+    startSim();
     requestAnimationFrame(frame);
   } catch (err) {
     setStatus('<span class="err">Boot failed: ' + err.message + '</span>');
