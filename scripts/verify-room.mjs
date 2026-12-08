@@ -55,6 +55,13 @@
 // login URL (/api/auth/login?return=<the room>),
 // with no second bounce for a returned visitor the
 // gate still refuses.
+// Part F gates Room v6 (Will's ruling, 2026-12-08:
+// the daylight library lab): brightness floors the
+// v2 dark room could not meet, sun pools in the baked
+// grid, the park-and-skyline vista struck through the
+// east window wall by both casters, its painted layers
+// distinguishable, and the city's ambient life moving
+// on the wall clock without touching a machine.
 // Exits nonzero on failure.
 //
 // Usage: node scripts/verify-room.mjs
@@ -666,6 +673,168 @@ if (!run2.byIdC.status._text.includes('did not admit this room')) {
 console.log('SSO loop guard: a returned-but-refused visitor is not bounced again; the refusal is in the HUD, stations dark');
 
 // ===========================================================================
+// Part F — Room v6: the daylight library lab (Will's
+// ruling, 2026-12-08: "focus on library computer lab
+// vibes, daylight streaming in, a park in the distance,
+// city life going about its business").
+// The v2 dark room measured, through this same harness:
+// spawn view 24.36, at a desk 11.97. Daylight must beat
+// both measurably; the sun pools must be in the baked
+// grid; the vista must be struck through the glass by
+// both casters; its painted layers must be
+// distinguishable; and the city's life must move on
+// the wall clock without ever touching a machine.
+
+const FLOOR_SPAWN_V6 = 30, FLOOR_DESK_V6 = 17, FLOOR_WINDOW_V6 = 55;
+
+// the glass is real geometry: eight frame boxes on the
+// east wall, and a due-east ray from inside bay A
+// leaves the room for the vista
+if (!room.vista) fail('room exposes no vista');
+{
+  const frames = room.boxes.filter((b) => b.type === 'windowframe');
+  if (frames.length !== 8) fail('window frames: got ' + frames.length + ', want 8');
+  room.cam.x = 5.0; room.cam.z = 0.2;
+  const east = room.castRay(1, 0, 60);
+  if (!east || (east.box.type !== 'vista' && east.box.type !== 'life')) {
+    fail('due east from bay A should leave the room for the vista, hit ' + (east && east.box.type));
+  }
+}
+console.log('window wall: 8 frames on the east wall; a due-east ray from bay A exits to the vista');
+
+// daylight floors, all machines off — the Part B2
+// cameras, re-measured under daylight
+room.cam.x = 0; room.cam.z = -3.2; room.cam.yaw = 0;
+pump(10);
+const meanSpawn6 = frameMean();
+if (!(meanSpawn6 >= FLOOR_SPAWN_V6)) {
+  fail(`daylight spawn-view mean ${meanSpawn6.toFixed(2)} < floor ${FLOOR_SPAWN_V6} (the v2 dark room: 24.36)`);
+}
+room.cam.x = st13.cx; room.cam.z = st13.cz - 1.7; room.cam.yaw = 0;
+pump(10);
+const meanDesk6 = frameMean();
+if (!(meanDesk6 >= FLOOR_DESK_V6)) {
+  fail(`daylight at-desk mean ${meanDesk6.toFixed(2)} < floor ${FLOOR_DESK_V6} (the v2 dark room: 11.97)`);
+}
+console.log(`daylight brightness, all machines off: spawn view ${meanSpawn6.toFixed(2)} (dark room 24.36, floor ${FLOOR_SPAWN_V6}), at desk ${meanDesk6.toFixed(2)} (dark room 11.97, floor ${FLOOR_DESK_V6})`);
+
+// standing at the glass: the vista fills the view
+room.cam.x = 4.2; room.cam.z = 0.2; room.cam.yaw = Math.PI / 2;
+pump(10);
+const meanWindow6 = frameMean();
+if (!(meanWindow6 >= FLOOR_WINDOW_V6)) {
+  fail(`window-view mean ${meanWindow6.toFixed(2)} < floor ${FLOOR_WINDOW_V6}`);
+}
+console.log(`window view: mean ${meanWindow6.toFixed(2)} facing bay A's glass (floor ${FLOOR_WINDOW_V6})`);
+
+// sun pools in the baked grid, one thrown from each
+// bay, standing out from the unpooled west floor
+{
+  const sumL = (L) => L[0] + L[1] + L[2];
+  const poolA = sumL(room.lightAt(5.0, 0.2));
+  const poolB = sumL(room.lightAt(5.0, 17.5));
+  const west = sumL(room.lightAt(-5.0, 0.2));
+  if (!(poolA >= 2.6 && poolB >= 2.6)) {
+    fail(`sun pools weak in the grid: bay A ${poolA.toFixed(2)}, bay B ${poolB.toFixed(2)}, want >= 2.6 each`);
+  }
+  if (!(poolA > west + 0.7)) {
+    fail(`sun pool A ${poolA.toFixed(2)} does not stand out from the west floor ${west.toFixed(2)}`);
+  }
+  console.log(`sun pools baked: bay A ${poolA.toFixed(2)}, bay B ${poolB.toFixed(2)}, west floor ${west.toFixed(2)} (ambient + fixtures only)`);
+}
+
+// the vista census, two instruments (the B3 pattern):
+// the room's own caster standing at the glass, and a
+// 3D fan from the center aisle pitched over the desks
+{
+  room.cam.x = 4.2; room.cam.z = 0.2;
+  let vHits = 0, total = 0;
+  for (let a = Math.PI / 2 - 0.45; a <= Math.PI / 2 + 0.45; a += 0.01) {
+    total++;
+    const h = room.castRay(Math.sin(a), Math.cos(a), 60);
+    if (h && (h.box.type === 'vista' || h.box.type === 'life')) vHits++;
+  }
+  if (vHits < total * 0.45) {
+    fail(`vista census (at the glass): ${vHits}/${total} rays strike the vista, want >= 45%`);
+  }
+  console.log(`vista census, at the glass: ${vHits}/${total} rays strike vista or its life (${(100 * vHits / total).toFixed(1)}%)`);
+}
+{
+  let vHits = 0, total = 0;
+  for (let a = Math.PI / 4 - 0.4; a <= Math.PI / 4 + 0.4; a += 0.01) {
+    for (const pitch of [0.10, 0.16, 0.22]) {
+      total++;
+      const cp = Math.cos(pitch);
+      const h = cast3D(1.8, 1.6, 10.0, Math.sin(a) * cp, Math.sin(pitch), Math.cos(a) * cp);
+      if (h && (h.box.type === 'vista' || h.box.type === 'life')) vHits++;
+    }
+  }
+  if (vHits < total * 0.35) {
+    fail(`vista census (aisle 3D fan): ${vHits}/${total} rays strike the vista, want >= 35%`);
+  }
+  console.log(`vista census, center aisle 3D fan: ${vHits}/${total} rays strike the vista (${(100 * vHits / total).toFixed(1)}%)`);
+}
+
+// the painted layers are distinguishable: sky over
+// skyline over street over park, each with its own
+// channel signature
+{
+  const tex = room.vista.tex();
+  if (!tex || tex.w !== 2048 || tex.h !== 512) fail('vista texture missing or wrong size');
+  const band = (y0, y1) => {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let y = y0; y < y1; y += 3) for (let x = 0; x < tex.w; x += 7) {
+      const o = (y * tex.w + x) * 3;
+      r += tex.data[o]; g += tex.data[o + 1]; b += tex.data[o + 2]; n++;
+    }
+    return [r / n, g / n, b / n];
+  };
+  const lum = (c) => (c[0] + c[1] + c[2]) / 3;
+  const sky = band(20, 180), skyline = band(215, 295), street = band(306, 312), park = band(330, 470);
+  if (!(sky[2] > sky[0] + 30)) fail('vista sky is not blue: ' + sky.map((v) => v.toFixed(0)).join(','));
+  if (!(lum(skyline) < lum(sky) - 30 && skyline[2] > skyline[0] + 20)) {
+    fail('vista skyline does not stand against the sky: ' + skyline.map((v) => v.toFixed(0)).join(','));
+  }
+  if (!(park[1] > park[0] + 25 && park[1] > park[2] + 40)) {
+    fail('vista park is not green: ' + park.map((v) => v.toFixed(0)).join(','));
+  }
+  if (!(lum(street) < lum(skyline) && (street[1] - street[0]) < (park[1] - park[0]) - 15)) {
+    fail('vista street band does not separate skyline from park: ' + street.map((v) => v.toFixed(0)).join(','));
+  }
+  console.log('vista layers: sky / skyline / street / park bands carry distinct signatures (park in front of the skyline, sky above both)');
+}
+
+// the city's life: it moves on the wall clock, and
+// the scenery never touches a machine — a powered
+// station's state is byte-identical across the tick,
+// and the tick makes no network calls
+{
+  const life = room.vista.life;
+  if (!life || life.length < 6) fail('vista life cast: got ' + (life && life.length) + ', want >= 6');
+  const kinds = new Set(life.map((L) => L.kind));
+  for (const k of ['walker', 'cyclist', 'car', 'bird']) {
+    if (!kinds.has(k)) fail('vista life is missing its ' + k);
+  }
+  const stF = room.stations[3];
+  stF.state = { physical: { power_cable: true, video_cable: true, box_switch: true, monitor_switch: true }, powered: true, screen_lit: true, cycles: [111, 222, 333, 444], machines: 4, restored: false, sq: 'gate', stream_records: 9 };
+  const snap = JSON.stringify(stF.state);
+  let fetches = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (...a) => { fetches++; return realFetch(...a); };
+  const pos0 = life.map((L) => (L.box.z0 + L.box.z1) / 2);
+  room.vista.update(1000000000);
+  room.vista.update(1000000000 + 20000);
+  const pos1 = life.map((L) => (L.box.z0 + L.box.z1) / 2);
+  globalThis.fetch = realFetch;
+  let moved = 0;
+  life.forEach((L, i) => { if (Math.abs(pos1[i] - pos0[i]) > 0.5) moved++; });
+  if (moved < 5) fail(`city life barely moved: ${moved}/${life.length} elements displaced > 0.5 m in 20 s of vista time`);
+  if (fetches !== 0) fail('the scenery tick made ' + fetches + ' network calls');
+  if (JSON.stringify(stF.state) !== snap) fail('the scenery tick touched a powered station\'s state');
+  console.log(`city life: ${life.length} in the cast (walkers, a cyclist, traffic, birds); ${moved} displaced > 0.5 m across 20 s of vista time; a powered station's cycles byte-identical across the tick, zero network calls`);
+}
+
+// ===========================================================================
 // Part D — Room v5 SPIKE (?local=1, LOCAL-WASM-EXPLORATION.md §5)
 // Runs as a child process in the main context — the way the
 // exploration measured (§3). A vm sandbox taxes the caster's
@@ -686,5 +855,5 @@ const partE = spawn(process.execPath,
 const partEExit = await new Promise((res) => partE.on('exit', res));
 if (partEExit !== 0) fail('Part E (async frames) failed in its child process, exit ' + partEExit);
 
-console.log('PASS: all Room parts — fixtures A/B/B2/B3, proxy+SSO addressing C, local spike D, async frames E');
+console.log('PASS: all Room parts — fixtures A/B/B2/B3, proxy+SSO addressing C, local spike D, daylight vista F, async frames E');
 process.exit(0);
