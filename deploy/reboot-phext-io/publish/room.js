@@ -49,6 +49,18 @@
 // holds: a station's phext has exactly one writer —
 // its box.
 //
+// Room v6 (Will's ruling, 2026-12-08): "focus on
+// library computer lab vibes, daylight streaming in,
+// a park in the distance, city life going about its
+// business." The east wall becomes a window wall —
+// two glass bays opening on a drawn park-and-skyline
+// vista — and daylight joins the light model as
+// ambient and sun pools. The vista lives: walkers, a
+// cyclist, traffic, birds, on wall-clock loops,
+// scenery only — it never touches a machine. The
+// screens do not change: orange-on-black phosphor is
+// founding canon, in any light.
+//
 // Plain JS, no dependencies. Copyright (c) 2026
 // Phext, Inc. MIT license.
 
@@ -199,15 +211,25 @@ function buildRoom(roster, booksData) {
   addBox(boxes, -10.2, 0, -4.6, 10.2, 3.2, -4.3, 'wall', -1, [26, 20, 15]);
   addBox(boxes, -10.2, 0, 19.4, 10.2, 3.2, 19.7, 'wall', -1, [26, 20, 15]);
   addBox(boxes, -10.2, 0, -4.6, -9.9, 3.2, 19.7, 'wall', -1, [22, 17, 13]);
-  // the east wall leaves a doorway at z 7.6..8.8 —
-  // Grady's library wing lies beyond it
-  addBox(boxes, 9.9, 0, -4.6, 10.2, 3.2, 7.6, 'wall', -1, [22, 17, 13]);
-  addBox(boxes, 9.9, 0, 8.8, 10.2, 3.2, 19.7, 'wall', -1, [22, 17, 13]);
+  // the east wall is the window wall (v6): two glass
+  // bays with piers between — the bays are open
+  // geometry, so a ray through them leaves the room
+  // for the vista beyond. The wall still leaves a
+  // doorway at z 7.6..8.8 — Grady's library wing
+  // lies beyond it
+  addBox(boxes, 9.9, 0, -4.6, 10.2, 3.2, -4.2, 'wall', -1, [22, 17, 13]);
+  addBox(boxes, 9.9, 0, 4.6, 10.2, 3.2, 7.6, 'wall', -1, [22, 17, 13]);
+  addBox(boxes, 9.9, 0, 8.8, 10.2, 3.2, 15.8, 'wall', -1, [22, 17, 13]);
+  addBox(boxes, 9.9, 0, 19.3, 10.2, 3.2, 19.7, 'wall', -1, [22, 17, 13]);
+  for (const fz of [-4.2, -1.9, 0.4, 2.7, 4.6, 15.8, 17.55, 19.3]) {
+    addBox(boxes, 9.9, 0, fz - 0.055, 10.2, 3.2, fz + 0.055, 'windowframe', -1, [56, 48, 42]);
+  }
   addBox(boxes, 9.9, 2.1, 7.6, 10.2, 3.2, 8.8, 'door', -1, [22, 17, 13]);
   buildRoomFurniture();
   buildLibrary(booksData);
   buildWing();
   buildCalculator();
+  buildVista();
   const bookCols = [[150, 60, 50], [60, 110, 160], [70, 140, 80], [190, 150, 60], [130, 90, 160]];
   roster.forEach((r, i) => {
     const col = i % 5, row = (i / 5) | 0;
@@ -391,6 +413,8 @@ function buildLightGrid() {
           }
         }
       }
+      const day = daylightAt(x, z);
+      r += day[0]; g += day[1]; b += day[2];
       const o = (gz * GRID_NX + gx) * 3;
       lightGrid[o] = Math.min(1.5, r);
       lightGrid[o + 1] = Math.min(1.5, g);
@@ -572,6 +596,220 @@ function buildWing() {
 }
 
 // --- guests and the wing door ----------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Room v6 — daylight (Will's ruling, 2026-12-08):
+// "focus on library computer lab vibes, daylight
+// streaming in, a park in the distance, city life
+// going about its business."
+//
+// The east wall becomes a window wall: two glass bays
+// (the piers, the wing doorway, and the whiteboard
+// stay solid) open onto a drawn vista — a park in
+// front of a city skyline, one backdrop plane east of
+// the room, textured the way the library board is.
+// Daylight joins the baked light model: a warm
+// ambient everywhere, and sun pools thrown west from
+// each bay across the floor. The vista is alive —
+// walkers, a cyclist, traffic, birds — on wall-clock
+// loops. The life is scenery: visualizer-side only,
+// driven by the wall clock, never reading or writing
+// a machine's state (the async rule cuts both ways).
+// Grady's wing gets no window of its own: its east
+// wall is book-lined floor to ceiling, so the wing
+// borrows the lab's daylight through its open door.
+
+const DAY_BAYS = [[-4.2, 4.6], [15.8, 19.3]]; // the glass, z-ranges on the east wall
+
+const LIFE_PROMPT = {
+  walker: 'Someone strolling the park path',
+  cyclist: 'A cyclist on the park path',
+  car: 'Traffic on the far street',
+  bird: 'Birds over the park',
+};
+
+let vistaTex = null;
+const vistaLife = [];
+
+function vistaTexture() {
+  const W = 2048, H = 512;
+  const tex = makeTex(W, H);
+  let rng = 20261208;
+  const rnd = () => (rng = (rng * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  // sky: pale morning blue, warmer toward the horizon
+  for (let y = 0; y < 252; y++) {
+    const t = y / 252;
+    texFill(tex, 0, y, W, y + 1, [166 + 38 * t, 195 + 24 * t, 228 + 10 * t]);
+  }
+  // the sun's glow, low over the park
+  for (const [r, c] of [[170, [240, 236, 208]], [115, [246, 242, 220]], [64, [252, 248, 232]]]) {
+    texFill(tex, 1350 - r, 150 - r * 0.55, 1350 + r, 150 + r * 0.55, c);
+  }
+  // the skyline: hazy towers standing on the horizon
+  const HORIZON = 302;
+  let x = -40;
+  while (x < W + 40) {
+    const bw = 60 + rnd() * 150;
+    const bh = 55 + rnd() * 135;
+    const tone = 0.8 + rnd() * 0.34;
+    texFill(tex, x, HORIZON - bh, x + bw, HORIZON,
+      [Math.min(255, 126 * tone), Math.min(255, 145 * tone), Math.min(255, 170 * tone)]);
+    const wins = (rnd() * 7) | 0;
+    for (let k = 0; k < wins; k++) {
+      const wx = x + 6 + rnd() * Math.max(4, bw - 14);
+      const wy = HORIZON - bh + 8 + rnd() * Math.max(4, bh - 20);
+      texFill(tex, wx, wy, wx + 5, wy + 7, rnd() > 0.5 ? [255, 216, 150] : [232, 238, 242]);
+    }
+    x += bw + 6 + rnd() * 42;
+  }
+  // the far street at the skyline's feet
+  texFill(tex, 0, HORIZON, W, HORIZON + 14, [106, 102, 98]);
+  texFill(tex, 0, HORIZON + 6, W, HORIZON + 8, [198, 192, 178]);
+  // the park: green falling away from the street
+  for (let y = HORIZON + 14; y < H; y++) {
+    const t = (y - HORIZON - 14) / (H - HORIZON - 14);
+    texFill(tex, 0, y, W, y + 1, [100 - 26 * t, 142 - 28 * t, 76 - 18 * t]);
+  }
+  // the path, a pale curve stepping across the park
+  for (let px = -60; px < W + 60; px += 46) {
+    const py = 404 + Math.sin(px * 0.0016) * 24;
+    texFill(tex, px, py, px + 52, py + 20, [198, 184, 150]);
+  }
+  // tree masses along the street and through the park
+  const greens = [[56, 100, 46], [72, 118, 54], [92, 138, 66], [110, 154, 84]];
+  for (let k = 0; k < 90; k++) {
+    const tx = rnd() * W, ty = HORIZON + 20 + rnd() * 128;
+    const s = 16 + rnd() * 30;
+    const c = greens[(rnd() * 4) | 0];
+    texFill(tex, tx - s, ty - s * 0.5, tx + s, ty + s * 0.4, c);
+    texFill(tex, tx - s * 0.55, ty - s * 0.85, tx + s * 0.55, ty, c);
+    texFill(tex, tx - 3, ty + s * 0.4, tx + 3, ty + s * 0.75, [86, 66, 46]);
+  }
+  // lawn light, and the near hedge at the bottom edge
+  for (let k = 0; k < 26; k++) {
+    const tx = rnd() * W, ty = 400 + rnd() * 92;
+    texFill(tex, tx, ty, tx + 60 + rnd() * 120, ty + 8 + rnd() * 14, [128, 166, 94]);
+  }
+  texFill(tex, 0, H - 26, W, H, [50, 86, 42]);
+  for (let k = 0; k < 60; k++) {
+    const tx = rnd() * W;
+    texFill(tex, tx, H - 34 - rnd() * 10, tx + 22 + rnd() * 30, H - 18, [62, 100, 50]);
+  }
+  return tex;
+}
+
+function walkerTexture(coat) {
+  const tex = makeTex(48, 96);
+  for (let y = 0; y < 96; y++) texFill(tex, 0, y, 48, y + 1, [92 - (y >> 3), 130 - (y >> 3), 68 - (y >> 4)]);
+  texFill(tex, 17, 58, 22, 94, [36, 33, 30]);   // legs
+  texFill(tex, 26, 58, 31, 94, [36, 33, 30]);
+  texFill(tex, 14, 24, 34, 60, coat);           // the coat
+  texFill(tex, 14, 24, 34, 28, [40, 36, 32]);   // collar
+  texFill(tex, 18, 8, 30, 22, [44, 38, 33]);    // head
+  return tex;
+}
+
+function cyclistTexture() {
+  const tex = makeTex(96, 72);
+  texFill(tex, 0, 0, 96, 48, [88, 128, 66]);
+  texFill(tex, 0, 48, 96, 72, [198, 184, 150]); // the path under the wheels
+  texFill(tex, 14, 50, 30, 66, [30, 30, 32]);   // wheels
+  texFill(tex, 64, 50, 80, 66, [30, 30, 32]);
+  texFill(tex, 22, 44, 74, 48, [44, 44, 48]);   // frame
+  texFill(tex, 40, 26, 50, 46, [36, 33, 30]);   // legs
+  texFill(tex, 30, 10, 58, 28, [40, 90, 160]);  // torso
+  texFill(tex, 40, 0, 52, 10, [44, 38, 33]);    // head
+  return tex;
+}
+
+function carTexture(body) {
+  const tex = makeTex(128, 56);
+  texFill(tex, 0, 0, 128, 56, [106, 102, 98]);   // street grey, the car's own band
+  texFill(tex, 30, 6, 92, 20, body);             // cabin
+  texFill(tex, 36, 9, 58, 17, [206, 224, 238]);  // windows
+  texFill(tex, 64, 9, 86, 17, [206, 224, 238]);
+  texFill(tex, 6, 18, 122, 44, body);            // body
+  texFill(tex, 6, 18, 122, 22, [232, 236, 238]); // a glint along the top edge
+  texFill(tex, 18, 40, 34, 54, [24, 24, 24]);    // wheels
+  texFill(tex, 92, 40, 108, 54, [24, 24, 24]);
+  return tex;
+}
+
+function birdTexture() {
+  const tex = makeTex(64, 28);
+  texFill(tex, 0, 0, 64, 28, [186, 206, 232]);
+  texFill(tex, 10, 7, 28, 11, [42, 46, 54]);    // wings, a shallow gull
+  texFill(tex, 36, 7, 54, 11, [42, 46, 54]);
+  texFill(tex, 27, 11, 37, 16, [42, 46, 54]);   // body
+  return tex;
+}
+
+function buildVista() {
+  vistaTex = vistaTexture();
+  const vb = addBox(boxes, 29.8, -12, -34, 30.3, 24, 54, 'vista', -1, [198, 208, 220]);
+  vb.tex = vistaTex;
+  vb.uMode = 'z';
+  const mkLife = (kind, tex, x, y0, y1, half, zStart, speed, dir) => {
+    const b = addBox(boxes, x - 0.15, y0, zStart - half, x + 0.15, y1, zStart + half, 'life', -1, [120, 120, 120]);
+    b.tex = tex;
+    b.uMode = dir > 0 ? 'z' : 'zflip';
+    b.lifeKind = kind;
+    vistaLife.push({ kind, box: b, half, zStart, speed, dir, baseY0: y0, baseY1: y1, phase: vistaLife.length * 1.7 });
+  };
+  mkLife('walker', walkerTexture([150, 60, 50]), 23.5, 0, 1.78, 0.26, -14, 0.55, 1);
+  mkLife('walker', walkerTexture([50, 80, 140]), 24.6, 0, 1.74, 0.26, 30, 0.42, -1);
+  mkLife('cyclist', cyclistTexture(), 21.5, 0, 1.5, 0.55, 8, 2.3, 1);
+  mkLife('car', carTexture([158, 62, 50]), 27.4, 0, 1.15, 0.95, -20, 3.6, 1);
+  mkLife('car', carTexture([58, 92, 148]), 28.4, 0, 1.15, 0.95, 22, 4.3, -1);
+  mkLife('bird', birdTexture(), 27.0, 7.4, 8.0, 0.5, -6, 0.85, 1);
+  mkLife('bird', birdTexture(), 28.2, 8.4, 9.05, 0.5, 18, 0.7, -1);
+  updateVistaLife(Date.now());
+  // the city's clock is its own: a gentle timer moves
+  // the scenery — the same wall clock the machines
+  // answer to — and nothing else in the room reads it.
+  if (typeof setInterval !== 'undefined') {
+    setInterval(() => updateVistaLife(Date.now()), 120);
+  }
+}
+
+const LIFE_Z_MIN = -27, LIFE_Z_MAX = 47;
+
+function updateVistaLife(nowMs) {
+  const t = nowMs / 1000;
+  const span = LIFE_Z_MAX - LIFE_Z_MIN;
+  for (const L of vistaLife) {
+    let z = (L.zStart + L.dir * L.speed * t - LIFE_Z_MIN) % span;
+    if (z < 0) z += span;
+    z += LIFE_Z_MIN;
+    L.box.z0 = z - L.half;
+    L.box.z1 = z + L.half;
+    if (L.kind === 'bird') {
+      const bob = Math.sin(t * 1.7 + L.phase) * 0.35;
+      L.box.y0 = L.baseY0 + bob;
+      L.box.y1 = L.baseY1 + bob;
+    }
+  }
+}
+
+// Daylight's share of the baked light: a warm ambient
+// everywhere the sun reaches, plus a sun pool thrown
+// west from each glass bay, raking toward the door
+// end of the room as it travels.
+function daylightAt(x, z) {
+  let r = 0.34, g = 0.335, b = 0.305;
+  for (const [bz0, bz1] of DAY_BAYS) {
+    const west = 9.9 - x; // metres west of the glass line
+    if (west < -0.3 || west > 9.5) continue;
+    const shear = Math.max(0, west) * 0.16;
+    const dzf = Math.min(z - (bz0 - shear), (bz1 - shear) - z);
+    if (dzf < -0.6) continue;
+    const feather = Math.min(1, (dzf + 0.6) / 1.2);
+    const fall = Math.max(0, 1 - Math.max(0, west) / 9.5);
+    const v = 1.15 * fall * feather;
+    r += v; g += v * 0.92; b += v * 0.76;
+  }
+  return [r, g, b];
+}
 
 function detectGuest() {
   try {
@@ -1331,6 +1569,14 @@ function updatePrompt() {
       promptEl.innerHTML = '<b>' + e.title + '</b>' + (e.author ? ' &mdash; ' + e.author : '') + ' &middot; the library';
       return null;
     }
+    if (b.type === 'vista') {
+      promptEl.innerHTML = 'The park, through the lab windows &mdash; the city going about its business.';
+      return null;
+    }
+    if (b.type === 'life') {
+      promptEl.innerHTML = '<b>' + (LIFE_PROMPT[b.lifeKind] || 'City life') + '</b> &middot; outside the windows';
+      return null;
+    }
     if (b.type === 'board') {
       promptEl.innerHTML = '<b>The Library</b> &middot; Knuth &middot; Kurzweil &middot; Asimov &middot; the reading list';
       return null;
@@ -1391,7 +1637,10 @@ function render(dt) {
       for (let y = 0; y < VH; y++) {
         const o = (y * VW + cx) * 4;
         if (y < yTop) {
-          data[o] = 5 + L[0] * 9; data[o + 1] = 4 + L[1] * 9; data[o + 2] = 3 + L[2] * 9; data[o + 3] = 255;
+          // the ceiling answers the room's light too:
+          // under v6 daylight it is a lit surface, not
+          // the dark void of the v1 constant
+          data[o] = 8 + L[0] * 16; data[o + 1] = 7 + L[1] * 14; data[o + 2] = 5 + L[2] * 10; data[o + 3] = 255;
         } else if (y <= yBot) {
           if (hit.box.type === 'screen') {
             const st = stations[hit.box.station];
@@ -1399,7 +1648,7 @@ function render(dt) {
             const v = Math.min(FB_H - 1, Math.max(0, ((1 - (y - yTop) / Math.max(1, yBot - yTop)) * FB_H) | 0));
             const pv = st ? st.phos[v * FB_W + u] : 0;
             data[o] = pv; data[o + 1] = pv * 0.52; data[o + 2] = pv * 0.06; data[o + 3] = 255;
-          } else if (hit.box.type === 'board' || hit.box.type === 'calc') {
+          } else if (hit.box.type === 'board' || hit.box.type === 'calc' || hit.box.type === 'vista' || hit.box.type === 'life') {
             // a drawn surface: sample the box's texture
             // the way the screens sample the framebuffer
             const tex = hit.box.tex;
@@ -1413,7 +1662,7 @@ function render(dt) {
             const uu = Math.min(tex.w - 1, Math.max(0, (frac * tex.w) | 0));
             const vv = Math.min(tex.h - 1, Math.max(0, (((y - yTop) / Math.max(1, yBot - yTop)) * tex.h) | 0));
             const to = (vv * tex.w + uu) * 3;
-            const f = 0.25 + 0.75 * fog;
+            const f = (hit.box.type === 'vista' || hit.box.type === 'life') ? 0.7 + 0.3 * fog : 0.25 + 0.75 * fog;
             data[o] = tex.data[to] * f; data[o + 1] = tex.data[to + 1] * f; data[o + 2] = tex.data[to + 2] * f; data[o + 3] = 255;
           } else if (hit.box.type === 'wingfixture') {
             // the wing's lights burn only when the wing
@@ -1471,9 +1720,9 @@ function render(dt) {
           }
           const ff = 1 / (1 + dist * 0.10);
           const Lf = lightAt(wx, wz);
-          data[o] = fr * ff * 0.55 + fr * Lf[0] * 1.1 + 4;
-          data[o + 1] = fg * ff * 0.55 + fg * Lf[1] * 1.1 + 3;
-          data[o + 2] = fb2 * ff * 0.55 + fb2 * Lf[2] * 1.1 + 2;
+          data[o] = fr * ff * 0.55 + fr * Lf[0] * 1.9 + 4;
+          data[o + 1] = fg * ff * 0.55 + fg * Lf[1] * 1.9 + 3;
+          data[o + 2] = fb2 * ff * 0.55 + fb2 * Lf[2] * 1.9 + 2;
           data[o + 3] = 255;
         }
       }
@@ -1491,9 +1740,9 @@ function render(dt) {
           const wz = cam.z + dz * dist / cosF * cosF;
           const ff = 1 / (1 + dist * 0.10);
           const Lf = lightAt(wx, wz);
-          data[o] = 14 * ff * 0.55 + 14 * Lf[0] * 0.95 + 4;
-          data[o + 1] = 11 * ff * 0.55 + 11 * Lf[1] * 0.95 + 3;
-          data[o + 2] = 8 * ff * 0.55 + 8 * Lf[2] * 0.95 + 2;
+          data[o] = 14 * ff * 0.55 + 14 * Lf[0] * 1.65 + 4;
+          data[o + 1] = 11 * ff * 0.55 + 11 * Lf[1] * 1.65 + 3;
+          data[o + 2] = 8 * ff * 0.55 + 8 * Lf[2] * 1.65 + 2;
         }
         data[o + 3] = 255;
       }
@@ -1687,6 +1936,7 @@ async function boot() {
         sso: () => ({ bounced: ssoBounced, refused: ssoRefused, line: ssoLine }),
       },
       library: { books: libraryBooks },
+      vista: { tex: () => vistaTex, life: vistaLife, update: updateVistaLife, bays: DAY_BAYS },
       wing, setGuest: applyGuest, canEnter: posAllowed,
       calculator: { display: calcDisplay },
     };
