@@ -20,6 +20,20 @@
 // spawn view), Grady's library wing (closed to a
 // guest, open to grady), and the 1978 calculator
 // (2 + 3 Enter reads 5, C clears to 0).
+// Part D gates the Room v5 SPIKE (Will's ask,
+// 2026-12-07, per LOCAL-WASM-EXPLORATION.md §5;
+// Part C was taken by v4, so the spike's gate lands
+// as Part D): with ?local=1, the attended station
+// binds to a LocalBox on the shipping WASM — the
+// physical chain driven through the Room's own
+// crosshair + E path draws the launch door at the
+// server path's exact signature (4,367 lit), video
+// pull runs blind, power yank freezes, the station
+// row carries the "· local guest" badge, a pumped
+// local frame stays under the 12 ms ceiling from
+// the exploration's §3 budget, and the one-writer
+// rule is proven by instrumentation: zero POSTs,
+// zero WS sends, zero storage writes in the run.
 // Part C gates Room v4 (Will's ruling, 2026-12-07:
 // reverse proxies + phext.tech SSO): direct mode
 // keeps the tailnet addresses; a room served from
@@ -639,5 +653,17 @@ if (!run2.byIdC.status._text.includes('did not admit this room')) {
 }
 console.log('SSO loop guard: a returned-but-refused visitor is not bounced again; the refusal is in the HUD, stations dark');
 
-console.log('PASS: box server contract (power chain, blind run, yank, stream, restore) + room contract (25 stations) + room v2 (5 lights/station, brightness floors, lamp path) + room v3 (library in prominent view, Grady wing unlock, 1978 calculator) + room v4 (proxy addressing per origin, one SSO bounce, loop guard)');
+// ===========================================================================
+// Part D — Room v5 SPIKE (?local=1, LOCAL-WASM-EXPLORATION.md §5)
+// Runs as a child process in the main context — the way the
+// exploration measured (§3). A vm sandbox taxes the caster's
+// global-heavy loops ~30x (~190-270 ms/frame sandboxed vs ~6 ms
+// main-context), which would gate the harness, not the page.
+const partD = spawn(process.execPath,
+  [new URL('./verify-room-partd.mjs', import.meta.url).pathname],
+  { stdio: 'inherit' });
+const partDExit = await new Promise((res) => partD.on('exit', res));
+if (partDExit !== 0) fail('Part D (the ?local=1 spike) failed in its child process, exit ' + partDExit);
+
+console.log('PASS: all Room parts — fixtures A/B/B2/B3, proxy+SSO addressing C, local spike D');
 process.exit(0);

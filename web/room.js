@@ -35,6 +35,20 @@
 // a loop. On the tailnet it keeps reaching the boxes
 // directly, exactly as it always has.
 //
+// Room v5 SPIKE (Will's ask, 2026-12-07: "explore
+// running the machines locally on the user's browser,
+// via wasm" — the exploration is in the Reboot
+// record, LOCAL-WASM-EXPLORATION.md): with ?local=1,
+// the station you are standing at binds to a
+// LocalBox — the same box contract, honoured by the
+// shipping WASM in this tab. A local machine is a
+// guest instrument, never the station: it performs
+// no phext writes and no box-server writes, its
+// state dies with the tab, and the station list
+// badges it "· local guest". The one-writer rule
+// holds: a station's phext has exactly one writer —
+// its box.
+//
 // Plain JS, no dependencies. Copyright (c) 2026
 // Phext, Inc. MIT license.
 
@@ -861,6 +875,7 @@ function stationWsUrl(st) {
 }
 
 function connectStation(st) {
+  if (st.transport === 'local') return; // the LocalBox owns this station now
   st.fb = {};            // machine -> Uint8Array
   st.phos = new Float32Array(FB_LEN);
   st.view = 0;
@@ -913,14 +928,18 @@ async function pollStation(st) {
   // HTTP fallback / heartbeat: state every 2 s; the
   // viewed framebuffer too when no WS is feeding it.
   for (;;) {
+    if (st.transport === 'local') return; // the LocalBox publishes this station's state
     try {
       const r = await fetch(stationBase(st) + '/api/state');
+      if (st.transport === 'local') return;
       noteBoxAuthFailure(st, r.status);
       if (r.ok) {
         st.state = await r.json();
+        if (st.transport === 'local') return;
         st.reachable = true;
         if (!st.ws || st.ws.readyState !== 1) {
           const fr = await fetch(stationBase(st) + '/api/fb64/' + st.view);
+          if (st.transport === 'local') return;
           noteBoxAuthFailure(st, fr.status);
           if (fr.ok) {
             st.fb[st.view] = b64ToBytes(await fr.text());
@@ -946,6 +965,10 @@ function toggleInteractable(st, field) {
 }
 
 async function togglePhysical(st, field) {
+  if (st.transport === 'local') {
+    if (st.local) st.local.toggle(field);
+    return;
+  }
   try {
     if (st.ws && st.ws.readyState === 1) {
       st.ws.send(JSON.stringify({ t: 'phys', f: field }));
@@ -961,6 +984,10 @@ async function togglePhysical(st, field) {
 }
 
 async function sendKey(st, byte) {
+  if (st.transport === 'local') {
+    if (st.local) st.local.key(byte);
+    return;
+  }
   try {
     if (st.ws && st.ws.readyState === 1) {
       st.ws.send(JSON.stringify({ t: 'key', m: st.view, b: byte }));
@@ -973,6 +1000,181 @@ async function sendKey(st, byte) {
     });
     noteBoxAuthFailure(st, r.status);
   } catch (e) {}
+}
+
+// ---------------------------------------------------------------------------
+// Room v5 SPIKE — the LocalBox: the box contract,
+// honoured by the shipping WASM in this tab.
+//
+// With ?local=1, the station you are standing at (the
+// attended station) binds to a LocalBox instead of
+// its node box. The LocalBox implements the box
+// server's physical semantics faithfully (bux
+// src/bin/boxserver.rs):
+//
+//   powered    = power_cable && box_switch
+//   screen_lit = powered && video_cable && monitor_switch
+//
+// Machines run only while powered; on the rising
+// edge of powered, the launch disk boots on machine
+// 0; on power loss the cycles freeze — the WASM box
+// holds its RAM in the tab, so a re-power resumes
+// the same box, but a page reload is a cold boot
+// (the WASM ABI exports no state in or out).
+//
+// The state it publishes is the server's shape,
+// field for field, with two honest tells: sq reads
+// "local" and stream_records is 0 — because the
+// one-writer rule (LOCAL-WASM-EXPLORATION.md §2)
+// binds here, in code: a local machine NEVER writes
+// to a station's phext and never writes to its box
+// server. It is a guest instrument; its state is
+// ephemeral and dies with the tab. Binding is
+// sticky: the first station you stand at is the
+// local one for the visit. No other station's
+// binding changes, and without ?local=1 nothing in
+// this section ever runs.
+
+const LOCAL_MODE = (() => {
+  try { return new URLSearchParams(locField('search') || '').get('local') === '1'; }
+  catch (e) { return false; }
+})();
+
+const LOCAL_VARIANTS = {
+  upgraded: { file: 'bux.wasm', machines: 8 },       // S1982
+  quad: { file: 'bux-s1979.wasm', machines: 4 },     // S1979
+};
+
+let localBoundIdx = -1;
+
+class LocalBox {
+  constructor(st) {
+    this.st = st;
+    const spec = LOCAL_VARIANTS[st.variant] || LOCAL_VARIANTS.upgraded;
+    this.file = spec.file;
+    this.machines = spec.machines;
+    this.physical = { power_cable: false, video_cable: false, box_switch: false, monitor_switch: false };
+    this.ex = null;
+    this.diskBytes = null;
+    this.ready = false;
+    this.failed = false;
+    this.booted = false;
+    this._bootPending = false;
+    this.publish();
+  }
+
+  poweredNow() { return this.physical.power_cable && this.physical.box_switch; }
+
+  publish(cycles) {
+    const p = this.physical;
+    const powered = this.poweredNow();
+    this.st.state = {
+      physical: {
+        power_cable: p.power_cable, video_cable: p.video_cable,
+        box_switch: p.box_switch, monitor_switch: p.monitor_switch,
+      },
+      powered,
+      screen_lit: powered && p.video_cable && p.monitor_switch,
+      cycles: cycles || (this.st.state && this.st.state.cycles) || new Array(this.machines).fill(0),
+      machines: this.machines,
+      restored: false,
+      sq: 'local',
+      stream_records: 0,
+    };
+  }
+
+  async attach() {
+    try {
+      const [wasmR, diskR] = await Promise.all([fetch(this.file), fetch('launch-disk.img')]);
+      if (!wasmR.ok) throw new Error('fetch ' + this.file + ': HTTP ' + wasmR.status);
+      if (!diskR.ok) throw new Error('fetch launch-disk.img: HTTP ' + diskR.status);
+      const wasmBuf = await wasmR.arrayBuffer();
+      const diskBuf = await diskR.arrayBuffer();
+      const { instance } = await WebAssembly.instantiate(wasmBuf, {});
+      this.ex = instance.exports;
+      this.ex.ultima_boot();
+      this.ex.ultima_set_focus(0);
+      this.diskBytes = new Uint8Array(diskBuf);
+      this.ready = true;
+      if (this._bootPending && this.poweredNow()) {
+        this._bootPending = false;
+        this.bootDisk();
+      }
+      this.refresh();
+      this.publish();
+    } catch (e) {
+      this.failed = true; // a local box that cannot start leaves the station dark, honestly
+    }
+  }
+
+  bootDisk() {
+    const ex = this.ex;
+    const disk = this.diskBytes;
+    const ptr = ex.ultima_disk_stage_ptr(disk.length);
+    new Uint8Array(ex.memory.buffer, ptr, disk.length).set(disk);
+    if (ex.ultima_disk_commit(0) !== 0) return;
+    if (ex.ultima_boot_disk(0) !== 0) return;
+    this.booted = true;
+    this.refresh();
+  }
+
+  toggle(field) {
+    const was = this.poweredNow();
+    this.physical[field] = !this.physical[field];
+    const now = this.poweredNow();
+    if (now && !was && !this.booted) {
+      if (this.ready) this.bootDisk();
+      else this._bootPending = true;
+    }
+    this.publish();
+  }
+
+  key(byte) {
+    if (!this.ready) return;
+    this.ex.ultima_set_focus(this.st.view);
+    this.ex.ultima_key(byte);
+  }
+
+  tick() {
+    if (!this.ready || !this.poweredNow()) return;
+    this.ex.ultima_run_frame();
+    this.refresh();
+  }
+
+  refresh() {
+    if (!this.ready) return;
+    const ex = this.ex;
+    for (let m = 0; m < this.machines; m++) {
+      const ptr = ex.ultima_fb_ptr(m);
+      if (ptr) this.st.fb[m] = new Uint8Array(ex.memory.buffer, ptr, FB_LEN);
+    }
+    const cycles = [];
+    for (let m = 0; m < this.machines; m++) cycles.push(Number(ex.ultima_cycles(m)));
+    this.publish(cycles);
+    noteFb(this.st);
+  }
+}
+
+function bindLocal(st) {
+  localBoundIdx = st.idx;
+  st.transport = 'local';
+  // Silence the node transport for this station: the
+  // poll loop exits on its next turn, the socket is
+  // closed and barred from reconnecting (st.dead),
+  // and no toggle or key for this station reaches
+  // the wire again — togglePhysical and sendKey
+  // branch to the LocalBox first.
+  st.dead = true;
+  if (st.ws) { try { st.ws.close(); } catch (e) {} st.ws = null; }
+  st.reachable = true; // the box is here, in the tab
+  st.local = new LocalBox(st);
+  st.local.attach();
+}
+
+function maybeBindLocal() {
+  if (!LOCAL_MODE || localBoundIdx >= 0) return;
+  const st = attendedStation();
+  if (st) bindLocal(st);
 }
 
 // ---------------------------------------------------------------------------
@@ -1039,7 +1241,7 @@ function updatePrompt() {
       return hit;
     }
     const on = st.state && st.state.physical[hit.box.field];
-    promptEl.innerHTML = '<b>' + st.node + '</b> &middot; ' + FIELD_LABEL[hit.box.field] +
+    promptEl.innerHTML = '<b>' + st.node + '</b>' + (st.transport === 'local' ? ' &middot; local guest' : '') + ' &middot; ' + FIELD_LABEL[hit.box.field] +
       ' is ' + (on ? 'ON' : 'OFF') + ' &mdash; press <b>E</b> to ' + (on ? 'disconnect' : 'connect');
     return hit;
   }
@@ -1078,7 +1280,7 @@ function updatePrompt() {
   }
   const st = attendedStation();
   if (st) {
-    promptEl.innerHTML = 'At <b>' + st.node + '</b> &middot; screen ' + (st.view + 1) +
+    promptEl.innerHTML = 'At <b>' + st.node + '</b>' + (st.transport === 'local' ? ' &middot; local guest' : '') + ' &middot; screen ' + (st.view + 1) +
       (st.state && st.state.powered ? ' &middot; running, ' + (st.state.cycles[st.view] || 0).toLocaleString() + ' cycles' : ' &middot; dark');
   } else {
     promptEl.textContent = '';
@@ -1263,6 +1465,8 @@ function frame() {
     doorBox.z0 = DOOR_Z0 + doorT * 1.35;
     doorBox.z1 = DOOR_Z1 + doorT * 1.35;
   }
+  maybeBindLocal();
+  for (const st of stations) if (st.local) st.local.tick();
   centerTargetCache = centerTarget();
   if (lightSignature() !== lightSig) buildLightGrid();
   render(dt);
@@ -1293,6 +1497,11 @@ function buildList() {
       host.textContent = 'via ' + st.hostedBy;
       row.appendChild(host);
     }
+    const badge = document.createElement('span');
+    badge.className = 'host';
+    badge.textContent = '';
+    row.appendChild(badge);
+    st.badgeEl = badge;
     row.addEventListener('click', () => {
       cam.x = st.cx;
       cam.z = st.cz - 1.7;
@@ -1313,6 +1522,10 @@ function refreshList() {
     if (st.state && st.state.screen_lit) cls += ' lit';
     else if (st.state && st.state.powered) cls += ' on';
     row.className = cls;
+    if (st.badgeEl) {
+      const t = st.transport === 'local' ? '· local guest' : '';
+      if (st.badgeEl.textContent !== t) st.badgeEl.textContent = t;
+    }
   });
 }
 
@@ -1321,6 +1534,7 @@ function refreshList() {
 
 document.addEventListener('keydown', (e) => {
   keysDown[e.code] = true;
+  maybeBindLocal();
   const st = attendedStation();
   if (e.code === 'KeyE') {
     const hit = centerTarget();
@@ -1350,6 +1564,7 @@ document.addEventListener('keyup', (e) => { keysDown[e.code] = false; });
 let dragging = false, lastMX = 0;
 canvas.addEventListener('mousedown', (e) => {
   dragging = true;
+  maybeBindLocal();
   lastMX = e.clientX || 0;
   const hit = centerTarget();
   if (hit) toggleInteractable(stations[hit.box.station], hit.box.field);
@@ -1390,6 +1605,7 @@ async function boot() {
         proxy: h.proxy || ('/box/' + r.node),
         cx: 0, cz: 0, state: null, fb: {}, phos: new Float32Array(FB_LEN),
         view: 0, excitation: 0, reachable: false, ws: null, lamp: true,
+        transport: 'node', local: null,
       };
     });
     buildRoom(roster, booksData);
@@ -1400,7 +1616,7 @@ async function boot() {
     globalThis.__room = {
       stations, cam, fixtures, lightAt, boxes, interactables, castRay,
       transport: {
-        publicMode: PUBLIC_MODE, baseFor: stationBase, wsFor: stationWsUrl,
+        publicMode: PUBLIC_MODE, localMode: LOCAL_MODE, baseFor: stationBase, wsFor: stationWsUrl,
         sso: () => ({ bounced: ssoBounced, refused: ssoRefused, line: ssoLine }),
       },
       library: { books: libraryBooks },
