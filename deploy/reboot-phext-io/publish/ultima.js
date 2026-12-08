@@ -119,9 +119,40 @@ function renderPane(i) {
   p.ctx.drawImage(p.off, 0, 0, p.canvas.width, p.canvas.height);
 }
 
+// The box runs on its own clock (Will's rule,
+// 2026-12-08: frames run async — the sim's frame
+// rate is not the visualizer's). A timer driver
+// advances the machines by the wall time actually
+// elapsed, in whole 1/60 s frames, capped at 6
+// frames per tick so a stalled tab drops machine
+// time instead of bursting through a backlog. The
+// render loop below only samples the latest
+// framebuffers, at whatever rate the display
+// paints; when no new frame exists it re-paints
+// the last one (the phosphor decay in renderPane
+// is display physics and lives there).
+let simTimer = null;
+function startSim() {
+  if (simTimer) return;
+  let last = Date.now();
+  let acc = 0;
+  simTimer = setInterval(() => {
+    if (!ex) return;
+    const now = Date.now();
+    acc += now - last;
+    last = now;
+    let n = Math.floor(acc / (1000 / 60));
+    if (n > 6) { n = 6; acc = 0; } else { acc -= n * (1000 / 60); }
+    for (let i = 0; i < n; i++) ex.ultima_run_frame();
+  }, 10);
+  // A background driver must not pin its host's
+  // lifetime: in node (the gates) an unref'd timer
+  // lets the process exit when its work is done.
+  if (typeof simTimer === 'object' && simTimer.unref) simTimer.unref();
+}
+
 let cycleTimer = 0;
 function frame(ts) {
-  ex.ultima_run_frame();
   for (let i = 0; i < panes.length; i++) renderPane(i);
   if (ts - cycleTimer > 500) {
     cycleTimer = ts;
@@ -399,6 +430,7 @@ async function startBox(wasmFile) {
   memory = ex.memory;
   ex.ultima_boot();
   ex.ultima_set_focus(0);
+  startSim();
 }
 
 function buildMachineShelf() {

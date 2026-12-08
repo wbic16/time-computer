@@ -1034,6 +1034,16 @@ async function sendKey(st, byte) {
 // local one for the visit. No other station's
 // binding changes, and without ?local=1 nothing in
 // this section ever runs.
+//
+// The machine runs on its own clock (Will's rule,
+// 2026-12-08): a timer driver advances it by the
+// wall time actually elapsed, at its rated speed,
+// into the station's framebuffer — the latest frame
+// only. The render loop never steps it; it samples
+// the newest published frame whenever it paints, at
+// whatever rate it paints, and re-paints the last
+// frame when no new one exists. A stalled tab drops
+// machine time (bounded catch-up), never queues it.
 
 const LOCAL_MODE = (() => {
   try { return new URLSearchParams(locField('search') || '').get('local') === '1'; }
@@ -1060,6 +1070,14 @@ class LocalBox {
     this.failed = false;
     this.booted = false;
     this._bootPending = false;
+    // The decoupled driver: a timer, never the paint
+    // loop. framesRun counts every emulator frame the
+    // driver has run — the gate reads it to prove the
+    // paint loop ran none.
+    this._driver = null;
+    this._lastStep = 0;
+    this._accMs = 0;
+    this.framesRun = 0;
     this.publish();
   }
 
@@ -1100,6 +1118,7 @@ class LocalBox {
         this._bootPending = false;
         this.bootDisk();
       }
+      this._syncDriver();
       this.refresh();
       this.publish();
     } catch (e) {
@@ -1126,6 +1145,7 @@ class LocalBox {
       if (this.ready) this.bootDisk();
       else this._bootPending = true;
     }
+    this._syncDriver();
     this.publish();
   }
 
@@ -1135,10 +1155,52 @@ class LocalBox {
     this.ex.ultima_key(byte);
   }
 
-  tick() {
-    if (!this.ready || !this.poweredNow()) return;
+  // The ONLY call site of the emulator step in this
+  // class. If a frame of machine time runs, it runs
+  // from the driver below — never from a paint.
+  _runFrame() {
     this.ex.ultima_run_frame();
+    this.framesRun++;
+  }
+
+  // One driver tick: pay out the machine time the
+  // wall clock says is owed, in whole 1/60 s frames
+  // (the WASM ABI's quantum), then publish the latest
+  // frame. Catch-up is capped at 6 frames per tick:
+  // after a longer stall the box resyncs to wall
+  // clock and the missed time is dropped, the way a
+  // stalled visualizer drops frames — no backlog.
+  _drive() {
+    if (!this.ready || !this.poweredNow()) return;
+    const now = Date.now();
+    this._accMs += now - this._lastStep;
+    this._lastStep = now;
+    const FRAME_MS = 1000 / 60;
+    let n = Math.floor(this._accMs / FRAME_MS);
+    if (n > 6) { n = 6; this._accMs = 0; }
+    else this._accMs -= n * FRAME_MS;
+    if (n <= 0) return;
+    for (let i = 0; i < n; i++) this._runFrame();
     this.refresh();
+  }
+
+  // The driver lives exactly while the box is powered
+  // and ready: an unpowered box costs ~0 CPU (no timer
+  // at all), and power-on starts its clock from now —
+  // never a catch-up burst for the time it was off.
+  _syncDriver() {
+    if (this.ready && this.poweredNow() && !this._driver) {
+      this._lastStep = Date.now();
+      this._accMs = 0;
+      this._driver = setInterval(() => this._drive(), 10);
+      // The driver must not pin its host's lifetime:
+      // in node (the gates) an unref'd timer lets the
+      // process exit when its work is done.
+      if (typeof this._driver === 'object' && this._driver.unref) this._driver.unref();
+    } else if (!this.poweredNow() && this._driver) {
+      clearInterval(this._driver);
+      this._driver = null;
+    }
   }
 
   refresh() {
@@ -1466,7 +1528,12 @@ function frame() {
     doorBox.z1 = DOOR_Z1 + doorT * 1.35;
   }
   maybeBindLocal();
-  for (const st of stations) if (st.local) st.local.tick();
+  // Sampling only: this loop paints the newest frame
+  // each station has published (phosphor decay is
+  // applied here, display-side). It never steps a
+  // machine — node boxes run on their servers, the
+  // local box on its own timer driver (Will's rule,
+  // 2026-12-08: frames run async).
   centerTargetCache = centerTarget();
   if (lightSignature() !== lightSig) buildLightGrid();
   render(dt);
