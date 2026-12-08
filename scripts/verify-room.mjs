@@ -20,6 +20,15 @@
 // spawn view), Grady's library wing (closed to a
 // guest, open to grady), and the 1978 calculator
 // (2 + 3 Enter reads 5, C clears to 0).
+// Part C gates Room v4 (Will's ruling, 2026-12-07:
+// reverse proxies + phext.tech SSO): direct mode
+// keeps the tailnet addresses; a room served from
+// the public origin addresses the boxes at
+// /box/<node>/ (http + wss), and a stubbed 401
+// produces exactly one bounce to the house-pattern
+// login URL (/api/auth/login?return=<the room>),
+// with no second bounce for a returned visitor the
+// gate still refuses.
 // Exits nonzero on failure.
 //
 // Usage: node scripts/verify-room.mjs
@@ -29,7 +38,7 @@ import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { runInThisContext, createContext, runInContext } from 'node:vm';
 
 const BUX = process.env.BUX_DIR || '/home/wbic16/bux-fix-main';
 const SQ = process.env.SQ_BIN || '/home/wbic16/.cargo/bin/sq';
@@ -479,5 +488,156 @@ tap({ code: 'KeyC', key: 'c' });
 if (room.calculator.display() !== '0') fail('calculator: C reads ' + room.calculator.display() + ', want 0');
 console.log('1978 calculator: prompt names it, 2 + 3 Enter reads 5, C clears to 0');
 
-console.log('PASS: box server contract (power chain, blind run, yank, stream, restore) + room contract (25 stations) + room v2 (5 lights/station, brightness floors, lamp path) + room v3 (library in prominent view, Grady wing unlock, 1978 calculator)');
+// ===========================================================================
+// Part C — Room v4: proxy addressing + the phext.tech
+// SSO bounce.
+//
+// The house pattern (wbic16/awsbox @ 1ca584e —
+// deploy/ravel/README.md, deploy/ravel/ravel_sso_gate.py,
+// nginx/etc/nginx/sites-available/ravel.phext.io): the
+// browser enters sign-in at the site's own
+// /api/auth/login?return=<local path>; the gate 302s
+// to https://phext.tech/api/auth/sso/<audience>
+// ?return=<path>; the provider's assertion returns to
+// /api/auth/callback and the gate seals its own
+// session cookie. Behind auth_request, an
+// unauthenticated box call answers 401/403.
+
+// --- direct mode, asserted on the room loaded above:
+// served from the hub door (no public origin), the
+// tailnet addresses rule, exactly as before v4.
+if (!room.transport) fail('room exposes no transport facts');
+if (room.transport.publicMode) fail('hub-door room should be in direct (tailnet) mode');
+for (const stC of room.stations) {
+  if (stC.proxy !== '/box/' + stC.node) fail('station ' + stC.node + ' proxy path: ' + stC.proxy);
+  if (room.transport.baseFor(stC) !== 'http://' + stC.hostIp + ':' + stC.port) {
+    fail('direct base for ' + stC.node + ': ' + room.transport.baseFor(stC));
+  }
+  if (room.transport.wsFor(stC) !== 'ws://' + stC.hostIp + ':' + stC.port + '/ws') {
+    fail('direct ws for ' + stC.node + ': ' + room.transport.wsFor(stC));
+  }
+}
+console.log('proxy addressing, direct mode: all 25 stations keep tailnet base + ws URLs; each carries its /box/<node> proxy path');
+
+// --- a fresh room in a fresh vm context, served from
+// the public origin, every box call answering 401.
+function publicRoomRun(preStamp) {
+  const byIdC = {};
+  for (const id of ['stage', 'status', 'prompt', 'stationlist']) byIdC[id] = new El('div');
+  const docC = {
+    getElementById(id) { return byIdC[id] || null; },
+    createElement(tag) {
+      if (tag === 'canvas') return new CanvasEl();
+      return new El(tag);
+    },
+    addEventListener(t, fn) { (docC._docListeners ||= {}); (docC._docListeners[t] ||= []).push(fn); },
+    _docListeners: {},
+  };
+  const store = new Map();
+  if (preStamp) store.set('ultima-sso-bounce', String(Date.now()));
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); },
+  };
+  const navigations = [];
+  const fetched = [];
+  const wsUrls = [];
+  const loc = {
+    origin: 'https://reboot.phext.io', protocol: 'https:',
+    host: 'reboot.phext.io', hostname: 'reboot.phext.io',
+    pathname: '/room.html', search: '?guest=grady',
+  };
+  Object.defineProperty(loc, 'href', {
+    get() { return 'https://reboot.phext.io/room.html?guest=grady'; },
+    set(v) { navigations.push({ url: v, statusAtNav: byIdC.status._text }); },
+  });
+  const sandbox = {
+    document: docC,
+    location: loc,
+    localStorage: storage,
+    sessionStorage: storage,
+    console,
+    setTimeout, clearTimeout,
+    URLSearchParams,
+    atob: (b64) => Buffer.from(b64, 'base64').toString('binary'),
+    requestAnimationFrame: () => {},
+    WebSocket: class {
+      constructor(url) { wsUrls.push(String(url)); this.readyState = 3; }
+      send() {} close() {}
+    },
+    fetch: async (url) => {
+      const u = String(url);
+      fetched.push(u);
+      if (u.includes('lab-roster.json')) return { ok: true, json: async () => roster };
+      if (u.includes('lab-hosting.json')) return { ok: true, json: async () => hosting };
+      if (u.includes('books.json')) return { ok: true, json: async () => booksData };
+      if (u.includes('unlocks.json')) return { ok: true, json: async () => unlocksData };
+      if (u.includes('/box/')) return { ok: false, status: 401, json: async () => ({}), text: async () => '' };
+      throw new Error('unexpected fetch in Part C: ' + u);
+    },
+  };
+  runInContext(roomSrc, createContext(sandbox), { filename: 'room.js' });
+  return { sandbox, byIdC, navigations, fetched, wsUrls };
+}
+
+// run 1: a signed-out visitor. The first 401 must
+// produce exactly one bounce to the house login URL —
+// return target the room itself, ?guest= preserved —
+// with the HUD line set before the navigation.
+const run1 = publicRoomRun(false);
+await waitFor(() => run1.sandbox.__room, 10000, 'public room boot');
+const pub1 = run1.sandbox.__room;
+if (!pub1.transport.publicMode) fail('public-origin room is not in public mode');
+{
+  const stA = pub1.stations[0];
+  if (pub1.transport.baseFor(stA) !== '/box/aletheia-core') {
+    fail('public base: ' + pub1.transport.baseFor(stA));
+  }
+  if (pub1.transport.wsFor(stA) !== 'wss://reboot.phext.io/box/aletheia-core/ws') {
+    fail('public ws: ' + pub1.transport.wsFor(stA));
+  }
+}
+if (!run1.wsUrls.includes('wss://reboot.phext.io/box/aletheia-core/ws')) {
+  fail('live connect did not use the proxy ws URL: ' + run1.wsUrls.slice(0, 3).join(', '));
+}
+if (!run1.fetched.some((u) => u === '/box/aletheia-core/api/state')) {
+  fail('no proxied state call recorded: ' + run1.fetched.slice(0, 6).join(', '));
+}
+await waitFor(() => (run1.navigations.length ? true : null), 10000, 'the SSO bounce');
+await sleep(400); // the other stations' first polls land; the guard must hold
+if (run1.navigations.length !== 1) {
+  fail('bounces: got ' + run1.navigations.length + ', want exactly 1');
+}
+const wantLogin = '/api/auth/login?return=' + encodeURIComponent('/room.html?guest=grady');
+if (run1.navigations[0].url !== wantLogin) {
+  fail('bounce URL: got ' + run1.navigations[0].url + ', want ' + wantLogin);
+}
+if (!run1.navigations[0].statusAtNav.includes('signing you in via phext.tech')) {
+  fail('HUD line at bounce: ' + run1.navigations[0].statusAtNav);
+}
+{
+  const sso = pub1.transport.sso();
+  if (!sso.bounced || sso.refused) fail('sso state after bounce: ' + JSON.stringify(sso));
+}
+console.log('SSO bounce: exactly one navigation to ' + wantLogin + ' — house login shape, return = the room with ?guest= preserved, HUD line set first');
+
+// run 2: the same visitor back from sign-in (fresh
+// sessionStorage stamp), the gate still refusing.
+// No second bounce: the refusal lands in the HUD
+// and the stations stay dark.
+const run2 = publicRoomRun(true);
+await waitFor(() => run2.sandbox.__room, 10000, 'returned room boot');
+await waitFor(() => (run2.sandbox.__room.transport.sso().refused ? true : null),
+  10000, 'the refusal after return');
+await sleep(300);
+if (run2.navigations.length !== 0) {
+  fail('returned visitor bounced again: ' + JSON.stringify(run2.navigations));
+}
+if (!run2.byIdC.status._text.includes('did not admit this room')) {
+  fail('refusal HUD line: ' + run2.byIdC.status._text);
+}
+console.log('SSO loop guard: a returned-but-refused visitor is not bounced again; the refusal is in the HUD, stations dark');
+
+console.log('PASS: box server contract (power chain, blind run, yank, stream, restore) + room contract (25 stations) + room v2 (5 lights/station, brightness floors, lamp path) + room v3 (library in prominent view, Grady wing unlock, 1978 calculator) + room v4 (proxy addressing per origin, one SSO bounce, loop guard)');
 process.exit(0);
