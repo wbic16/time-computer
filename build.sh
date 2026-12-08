@@ -36,6 +36,7 @@ cp web/index.html dist/lab.html
 cp web/ultima.js web/front.js dist/
 cp web/room.html web/room.js dist/
 cp web/lab-roster.json web/lab-hosting.json dist/
+cp web/books.json web/unlocks.json dist/
 cp build/bux/target/wasm32-unknown-unknown/release/bux.wasm dist/
 cp build/bux/assets/demo-disk.img dist/
 cp build/bux/tools/test-dsk/test-dos.dsk dist/

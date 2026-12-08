@@ -14,6 +14,12 @@
 // radius, the all-machines-off frame clearing a
 // brightness floor v1 could not, and the desk lamp
 // toggling through the crosshair + E path.
+// Part B3 gates Room v3 (Will's rulings, 2026-12-07):
+// the library in prominent view (every books.json
+// entry placed as a spine; the case is hit from the
+// spawn view), Grady's library wing (closed to a
+// guest, open to grady), and the 1978 calculator
+// (2 + 3 Enter reads 5, C clears to 0).
 // Exits nonzero on failure.
 //
 // Usage: node scripts/verify-room.mjs
@@ -156,6 +162,8 @@ box.kill('SIGKILL');
 
 const roster = JSON.parse(readFileSync(new URL('../web/lab-roster.json', import.meta.url), 'utf8'));
 const hosting = JSON.parse(readFileSync(new URL('../web/lab-hosting.json', import.meta.url), 'utf8'));
+const booksData = JSON.parse(readFileSync(new URL('../web/books.json', import.meta.url), 'utf8'));
+const unlocksData = JSON.parse(readFileSync(new URL('../web/unlocks.json', import.meta.url), 'utf8'));
 if (roster.stations.length !== 25) fail('roster must carry 25 stations, got ' + roster.stations.length);
 if (hosting.stations.length !== 25) fail('hosting must carry 25 stations, got ' + hosting.stations.length);
 const roomSrc = readFileSync(new URL('../web/room.js', import.meta.url), 'utf8');
@@ -220,6 +228,8 @@ globalThis.fetch = async (url) => {
   const u = String(url);
   if (u.includes('lab-roster.json')) return { ok: true, json: async () => roster };
   if (u.includes('lab-hosting.json')) return { ok: true, json: async () => hosting };
+  if (u.includes('books.json')) return { ok: true, json: async () => booksData };
+  if (u.includes('unlocks.json')) return { ok: true, json: async () => unlocksData };
   throw new Error('unreachable in the gate');
 };
 globalThis.requestAnimationFrame = (cb) => { pendingFrame = cb; };
@@ -338,5 +348,136 @@ if (st0.lamp !== true) fail('E at the lamp head did not turn station 0 lamp back
 pump(5);
 console.log('desk lamp: toggles off and on through the crosshair + E interactable path');
 
-console.log('PASS: box server contract (power chain, blind run, yank, stream, restore) + room contract (25 stations) + room v2 (5 lights/station, brightness floors, lamp path)');
+// ===========================================================================
+// Part B3 — Room v3: the library in prominent view,
+// Grady's wing, the 1978 calculator.
+
+// --- the library census: every books.json entry is
+// placed as a spine in the built scene
+if (!room.library || !Array.isArray(room.library.books)) fail('room exposes no library census');
+if (room.library.books.length !== booksData.books.length) {
+  fail(`library census: ${room.library.books.length} entries in scene, ${booksData.books.length} in books.json`);
+}
+const placedKeys = new Set(room.boxes.filter((b) => b.lib !== undefined && b.lib !== null).map((b) => b.lib));
+if (placedKeys.size !== booksData.books.length) {
+  fail(`library spines placed: ${placedKeys.size}, want ${booksData.books.length}`);
+}
+for (const e of booksData.books) {
+  const hit = room.library.books.find((p) => p.author === e.author && p.title === e.title);
+  if (!hit) fail('library entry missing from scene: ' + e.author + ' — ' + e.title);
+}
+for (const name of ['Knuth', 'Kurzweil', 'Asimov']) {
+  if (!booksData.books.some((e) => e.author.includes(name))) fail('books.json carries no ' + name);
+}
+console.log(`library: all ${booksData.books.length} books.json entries placed as spines (Knuth, Kurzweil, Asimov, the 19-book reading list)`);
+
+// --- prominence, mechanically, two ways.
+// (a) In the room's true geometry: an eye-level fan
+// from the spawn camera (the flat caster is y-blind —
+// a named v1 limit — so this cast carries the eye's
+// height and a pitch fan, against the same boxes).
+// The library fills the north wall over the desks;
+// a solid share of the fan must strike it.
+// (b) In the renderer's own terms: from the center
+// aisle, the room's own castRay strikes the library.
+function cast3D(ox, oy, oz, dx, dy, dz) {
+  let best = null;
+  for (const b of room.boxes) {
+    let tmin = 0, tmax = 60;
+    for (const [o, d, lo, hi] of [[ox, dx, b.x0, b.x1], [oy, dy, b.y0, b.y1], [oz, dz, b.z0, b.z1]]) {
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { tmin = -1; break; } }
+      else {
+        let t1 = (lo - o) / d, t2 = (hi - o) / d;
+        if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
+        if (t1 > tmin) tmin = t1;
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) { tmin = -1; break; }
+      }
+    }
+    if (tmin >= 0 && (!best || tmin < best.t)) best = { t: tmin, box: b };
+  }
+  return best;
+}
+const isLib = (b) => b && (b.lib !== undefined && b.lib !== null || b.type === 'bookcase' || b.type === 'board');
+let libHits = 0, rayCount = 0;
+for (let a = -0.5; a <= 0.5; a += 0.01) {
+  for (const pitch of [0, 0.015, 0.03, 0.045, 0.06]) {
+    rayCount++;
+    const cp = Math.cos(pitch);
+    const h = cast3D(0, 1.6, -3.2, Math.sin(a) * cp, Math.sin(pitch), Math.cos(a) * cp);
+    if (h && isLib(h.box)) libHits++;
+  }
+}
+if (libHits < rayCount * 0.10) {
+  fail(`prominence (eye-level fan from spawn): only ${libHits}/${rayCount} rays strike the library`);
+}
+console.log(`prominence: ${libHits}/${rayCount} eye-level spawn-view rays strike the library on the north wall`);
+room.cam.x = 1.8; room.cam.z = 10.0; room.cam.yaw = 0;
+const aisleHit = room.castRay(0, 1, 60);
+if (!aisleHit || !isLib(aisleHit.box)) {
+  fail('prominence (center aisle, room caster): library not struck, hit ' + (aisleHit && aisleHit.box.type));
+}
+console.log('prominence: the room caster strikes the library from the center aisle');
+
+// --- Grady's wing: closed to a guest
+if (!room.wing) fail('room exposes no wing state');
+if (room.wing.doorOpen) fail('wing door must start closed for a guest');
+if (room.wing.lightsOn) fail('wing lights must start off for a guest');
+if (room.canEnter(12.9, 8.3)) fail('guest canEnter the wing interior');
+if (room.canEnter(9.85, 8.2)) fail('guest canEnter the wing doorway');
+if (!room.canEnter(0, 0)) fail('canEnter broke for the lab floor');
+const doorBoxB3 = room.boxes.find((b) => b.type === 'door' && b.y0 === 0);
+if (!doorBoxB3) fail('no door box in the scene');
+// aiming at the closed door names whose it is
+room.cam.x = 8.6; room.cam.z = 8.2; room.cam.yaw = Math.PI / 2;
+pump(3);
+if (!byId.prompt.innerHTML.includes('it opens for Grady')) {
+  fail('closed-door prompt does not name Grady: ' + byId.prompt.innerHTML);
+}
+console.log('wing, as a guest: door closed, lights off, interior and doorway unenterable, door prompt names Grady');
+
+// --- grady visits: the wing opens (case-insensitive)
+room.setGuest('GRADY');
+if (!room.wing.doorOpen) fail('grady: door did not open');
+if (!room.wing.lightsOn) fail('grady: wing lights did not come on');
+if (!room.canEnter(9.85, 8.2)) fail('grady: doorway still unenterable');
+if (!room.canEnter(12.9, 8.3)) fail('grady: wing interior still unenterable');
+// the door slides home into the wall pocket (the
+// slide is wall-clock timed, so pump while waiting)
+await waitFor(() => { pump(2); return doorBoxB3.z0 > 8.9 ? true : null; }, 5000, 'wing door slide');
+// first entry produces the welcome line
+room.cam.x = 12.9; room.cam.z = 8.3; room.cam.yaw = 0;
+pump(3);
+if (!byId.prompt.innerHTML.includes('Grady') || !byId.prompt.innerHTML.includes('library wing')) {
+  fail('welcome line missing on first entry: ' + byId.prompt.innerHTML);
+}
+console.log('wing, as Grady: door open and slid home, lights on, wing enterable, welcome line on first entry');
+// and it closes again for the next guest
+room.setGuest('guest');
+if (room.wing.doorOpen || room.wing.lightsOn) fail('wing did not close again for a guest');
+if (room.canEnter(12.9, 8.3)) fail('wing interior enterable again for a guest');
+
+// --- the 1978 calculator: a working attended device
+if (!room.calculator || room.calculator.display() !== '0') {
+  fail('calculator does not start at 0: ' + (room.calculator && room.calculator.display()));
+}
+room.cam.x = 2.55; room.cam.z = -1.5; room.cam.yaw = Math.PI;
+pump(3);
+if (!byId.prompt.innerHTML.includes('1978 calculator')) {
+  fail('calculator prompt does not name it: ' + byId.prompt.innerHTML);
+}
+const keyEv = (type, ev) => {
+  for (const fn of documentStub._docListeners[type] || []) fn(ev);
+};
+const tap = (ev) => { keyEv('keydown', ev); keyEv('keyup', ev); };
+tap({ code: 'Digit2', key: '2' });
+tap({ code: 'Equal', key: '+' });
+tap({ code: 'Digit3', key: '3' });
+tap({ code: 'Enter', key: 'Enter' });
+if (room.calculator.display() !== '5') fail('calculator: 2 + 3 Enter reads ' + room.calculator.display() + ', want 5');
+tap({ code: 'KeyC', key: 'c' });
+if (room.calculator.display() !== '0') fail('calculator: C reads ' + room.calculator.display() + ', want 0');
+console.log('1978 calculator: prompt names it, 2 + 3 Enter reads 5, C clears to 0');
+
+console.log('PASS: box server contract (power chain, blind run, yank, stream, restore) + room contract (25 stations) + room v2 (5 lights/station, brightness floors, lamp path) + room v3 (library in prominent view, Grady wing unlock, 1978 calculator)');
 process.exit(0);
